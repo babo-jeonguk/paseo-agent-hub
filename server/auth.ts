@@ -303,28 +303,3 @@ export class AttemptLimiter {
     return entry.count <= this.limit;
   }
 }
-
-/**
- * Pushes once when sign-in keeps failing: `limit` failures (any address) within `windowMs`,
- * then quiet for `quietMs` so a guessing run is one alert, not hundreds.
- */
-export class FailureAlarm {
-  private times: number[] = [];
-  private lastAlert = -Infinity;
-
-  constructor(
-    private readonly alert: (count: number) => void,
-    private readonly limit = 5,
-    private readonly windowMs = 10 * 60_000,
-    private readonly quietMs = 30 * 60_000,
-  ) {}
-
-  failed(now = Date.now()): void {
-    this.times = this.times.filter((t) => now - t < this.windowMs);
-    this.times.push(now);
-    if (this.times.length >= this.limit && now - this.lastAlert >= this.quietMs) {
-      this.lastAlert = now;
-      this.alert(this.times.length);
-    }
-  }
-}

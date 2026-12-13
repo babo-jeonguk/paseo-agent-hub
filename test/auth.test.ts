@@ -94,18 +94,3 @@ test("로그인한 기기: listed with name and address, one can be signed out, 
   assert.equal(deviceName(undefined), "알 수 없음");
 });
 
-test("repeated failed sign-ins push once, then stay quiet", async () => {
-  const { FailureAlarm } = await import("../server/auth.ts");
-  const fired: number[] = [];
-  const alarm = new FailureAlarm((n) => fired.push(n), 5, 600_000, 1_800_000);
-  for (let i = 0; i < 4; i++) alarm.failed(1000 + i);
-  assert.equal(fired.length, 0, "4 is not enough");
-  alarm.failed(2000);
-  for (let i = 0; i < 20; i++) alarm.failed(3000 + i);
-  assert.deepEqual(fired, [5], "one alert for the whole run");
-  for (let i = 0; i < 5; i++) alarm.failed(1_900_000 + i);
-  assert.equal(fired.length, 2, "again after the quiet time");
-  const slow = new FailureAlarm((n) => fired.push(n), 5, 600_000);
-  for (let i = 0; i < 10; i++) slow.failed(i * 700_000);
-  assert.equal(fired.length, 2, "spread-out typos don't alert");
-});

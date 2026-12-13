@@ -6,7 +6,7 @@ import zlib from "node:zlib";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { Passkeys, relyingParty } from "./passkeys.js";
-import { FailureAlarm, AttemptLimiter, SESSION_COOKIE, TokenAuth, accountProblem } from "./auth.js";
+import { AttemptLimiter, SESSION_COOKIE, TokenAuth, accountProblem } from "./auth.js";
 import { config } from "./config.js";
 import { HostManager } from "./hostManager.js";
 import { BoardStore } from "./boards.js";
@@ -147,12 +147,6 @@ app.get("/api/session", async (request) => {
   const authenticated = auth.isAuthorized(request.headers);
   return { authenticated, account: auth.hasAccount(), passkeys: passkeys.count() > 0, ...(authenticated ? { username: auth.accountName() } : {}) };
 });
-// Repeated failed sign-ins: one push (to every subscribed device), then quiet for 30 minutes.
-let lastFailure = { ip: "", by: "" };
-const failureAlarm = new FailureAlarm((count) => {
-  app.log.warn({ count, ...lastFailure }, "repeated login failures");
-  void notifier.send({ title: "로그인 실패가 이어집니다", body: `10분 안에 ${count}번 실패 · 마지막: ${lastFailure.by}, ${lastFailure.ip}`, url: "./#/settings", tag: "login-failed" }).catch(() => {});
-});
 app.post("/api/login", async (request, reply) => {
   if (!loginLimiter.allow(request.ip)) {
     return reply.code(429).send({ error: "시도가 너무 많습니다. 잠시 후 다시 해보세요.", code: "rate_limited", detail: null });
@@ -164,8 +158,6 @@ app.post("/api/login", async (request, reply) => {
   const ok = "token" in body ? auth.checkToken(body.token) : await auth.checkPassword(body.username, body.password);
   if (!ok) {
     request.log.warn({ ip: request.ip, by: "token" in body ? "token" : "password" }, "login failed");
-    lastFailure = { ip: request.ip, by: "token" in body ? "토큰" : "비밀번호" };
-    failureAlarm.failed();
     return "token" in body
       ? reply.code(401).send({ error: "토큰이 맞지 않습니다.", code: "invalid_token", detail: null })
       : reply.code(401).send({ error: "아이디 또는 비밀번호가 맞지 않습니다.", code: "invalid_login", detail: null });
@@ -206,8 +198,6 @@ app.post("/api/passkeys/login", async (request, reply) => {
   const body = z.object({ response: z.record(z.string(), z.unknown()) }).parse(request.body);
   if (!(await passkeys.authenticate(rp, body.response as never))) {
     request.log.warn({ ip: request.ip }, "passkey login failed");
-    lastFailure = { ip: request.ip, by: "패스키" };
-    failureAlarm.failed();
     return reply.code(401).send({ error: "패스키로 들어가지 못했습니다.", code: "invalid_passkey", detail: null });
   }
   const session = auth.issueSession({ ua: request.headers["user-agent"], ip: request.ip });
