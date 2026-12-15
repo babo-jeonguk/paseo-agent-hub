@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { placementOf } from "../../boards";
 import { DRAG_TYPE } from "../../components/AgentCard";
-import { usePrefs } from "../../hooks";
+import { usePhone, usePrefs } from "../../hooks";
 import { ResizeHandles, useBoxSize } from "../../boxes";
 import { dropIndex } from "../../order";
 import { type Agent, type Boards } from "../../types";
@@ -93,10 +93,36 @@ export function DropZone({
   );
 }
 
-/** A box's cards in one column, tall enough for `visible` cards; the rest scroll inside. */
-export function CardList({ children, visible: override, fill }: { children: React.ReactNode[]; visible?: number; fill?: boolean }) {
+/**
+ * A box's cards in one column, tall enough for `visible` cards; the rest scroll inside.
+ * On phones nothing scrolls inside a box (only the page does): the first `visible` cards show, plus
+ * any `pinned` ones (waiting for you), and "N개 더 보기" shows the rest.
+ */
+export function CardList({ children, visible: override, fill, pinned }: { children: React.ReactNode[]; visible?: number; fill?: boolean; pinned?: boolean[] }) {
   const [{ cardsVisible }] = usePrefs();
   const visible = override ?? cardsVisible;
+  const phone = usePhone();
+  if (phone) return <PhoneCardList visible={visible} pinned={pinned}>{children}</PhoneCardList>;
+  return <ScrollCardList visible={visible} fill={fill}>{children}</ScrollCardList>;
+}
+
+function PhoneCardList({ children, visible, pinned }: { children: React.ReactNode[]; visible: number; pinned?: boolean[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? children : children.filter((_, i) => i < visible || pinned?.[i]);
+  const rest = children.length - shown.length;
+  return (
+    <>
+      <div className="card-grid card-list phone-list">{shown}</div>
+      {rest > 0 || all ? (
+        <button type="button" className="more-cards" onClick={() => setAll(!all)} aria-expanded={all}>
+          {all ? "접기" : `${rest}개 더 보기`}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function ScrollCardList({ children, visible, fill }: { children: React.ReactNode[]; visible: number; fill?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [max, setMax] = useState<number | null>(null);
   const [step, setStep] = useState(150);
@@ -191,11 +217,11 @@ export function CardSlot({
 }
 
 /** A box's card list, as tall as the box's chosen number of cards. */
-export function BoxCards({ boxId, children }: { boxId: string; children: React.ReactNode[] }) {
+export function BoxCards({ boxId, children, pinned }: { boxId: string; children: React.ReactNode[]; pinned?: boolean[] }) {
   const [size, , , sized] = useBoxSize(boxId);
   if (!children.length && !sized) return null;
   return (
-    <CardList visible={size.h} fill={sized}>
+    <CardList visible={size.h} fill={sized} pinned={pinned}>
       {children}
     </CardList>
   );

@@ -352,3 +352,44 @@ a.agent-card-title .plogo-mark { margin-top: 0; }
 [data-card-size="large"] .agent-card-body .agent-card-preview { -webkit-line-clamp: 4; font-size: 13.5px; }
 [data-card-size="large"] .agent-card-body.both .agent-card-note { -webkit-line-clamp: 2; }
 [data-card-size="large"] .agent-card-body.both .agent-card-preview { -webkit-line-clamp: 2; }
+
+/* Folding a box: ▾ on its title row; folded boxes are just that row */
+.fold-btn { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; margin-inline-start: -4px; color: var(--muted); border-radius: 6px; flex: none; }
+.fold-btn svg { transition: transform 0.15s; }
+.fold-btn.folded svg { transform: rotate(-90deg); }
+.board-name { cursor: pointer; }
+.board.is-folded { padding-block: 6px; }
+.ws-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+/* Phones: only the page scrolls. Boxes show a few cards and "N개 더 보기", their title row stays on
+   top while you scroll through them, and a chip row above jumps to a group. */
+.more-cards { all: unset; box-sizing: border-box; display: block; inline-size: 100%; min-block-size: 40px; margin-top: 2px; border-radius: 10px; text-align: center; font-size: 13.5px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); cursor: pointer; }
+.more-cards:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.group-chips { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -2px 10px; padding: 2px; -webkit-overflow-scrolling: touch; }
+.group-chips::-webkit-scrollbar { display: none; }
+.group-chip { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 6px; block-size: 34px; padding: 0 12px; border-radius: 999px; font-size: 13.5px; color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 80%, transparent); cursor: pointer; }
+.group-chip:active { box-shadow: 0 0 0 1.5px var(--accent); }
+.group-chip .swatch { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--g); flex: none; }
+.group-chip-name { max-inline-size: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.group-chip-wait { min-inline-size: 18px; block-size: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; color: #fff; background: var(--warn); box-sizing: border-box; }
+@media (max-width: 700px) {
+  .board-flow > .board .card-grid.phone-list { max-height: none !important; min-height: 0 !important; overflow: visible; margin: 0; padding: 0; }
+  .board-flow > .board { overflow: visible; }
+  .board-flow > .board > .board-head,
+  .board-flow > .board > .ws-card-head { position: sticky; top: 0; z-index: 3; margin: -10px -10px 0; padding: 8px 10px; border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--g, var(--muted)) 7%, var(--bg)); }
+  .board-flow > .board.is-folded > .board-head,
+  .board-flow > .board.is-folded > .ws-card-head { margin-block-end: -6px; border-radius: 12px; }
+  .board .box-handle { display: none; }
+  .fold-btn { inline-size: 32px; block-size: 32px; }
+  .board-name { padding-block: 4px; }
+  [data-box] { scroll-margin-top: 8px; }
+}
+@media (max-width: 700px) {
+  /* 중간 on a phone: lower cards (no model line, one line of the reply), so more fit on a screen */
+  [data-card-size="medium"] .agent-card { padding: 8px 11px 7px; gap: 3px; }
+  [data-card-size="medium"] .agent-card-meta { display: none; }
+  [data-card-size="medium"] .agent-card-body { height: 21px; }
+  [data-card-size="medium"] .agent-card-body .agent-card-preview,
+  [data-card-size="medium"] .agent-card-body .agent-card-note { -webkit-line-clamp: 1; }
+  [data-card-size="medium"] .agent-card-body.both .agent-card-note { display: none; }
+}

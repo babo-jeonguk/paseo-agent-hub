@@ -74,3 +74,34 @@ export interface Prefs {
 export type CardSize = "small" | "medium" | "large";
 const DEFAULT_PREFS: Prefs = { cardsVisible: 3, showPreview: true, scale: 1, sendWhileRunning: "queue", queueOneByOne: true, widgetLayout: "row", widgets: { show: true, side: "list" }, voice: { lang: "ko-KR", rate: 1.05, autoRead: false }, linksNewTab: true, openAgentIn: "pane", newAgent: { hostId: "", provider: "", model: "", modeId: "" } };
 export const usePrefs = () => useStored<Prefs>("prefs", DEFAULT_PREFS);
+
+/** True while a media query matches. */
+export function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
+  useEffect(() => {
+    const mq = matchMedia(query);
+    const onChange = () => setMatches(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
+
+/** Phone layout: one column, the page is the only thing that scrolls. */
+export const PHONE_QUERY = "(max-width: 700px)";
+export const usePhone = () => useMedia(PHONE_QUERY);
+
+/** A group or workspace box folded to its title row (kept per browser). */
+export function useFolded(boxId: string): [boolean, (on: boolean) => void] {
+  const [folded, setFolded] = useStored<Record<string, true>>("folded-boxes", {});
+  return [
+    Boolean(folded[boxId]),
+    (on) => {
+      const next = { ...folded };
+      if (on) next[boxId] = true;
+      else delete next[boxId];
+      setFolded(next);
+    },
+  ];
+}

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { FoldButton, useBoxFold } from "./groups";
 import { compareAgents } from "../../order";
 import { usePrefs } from "../../hooks";
 import { api } from "../../api";
@@ -117,16 +118,19 @@ export function WorkspaceCard({ box, project, boards, cardProps }: { box: Worksp
   const attention = box.nodes.filter((n) => bucketOf(n.agent) === "attention").length;
   const boxRef = useRef<HTMLDivElement>(null);
   const [size, , , sized] = useBoxSize(`w:${box.key}`);
+  const [folded, toggleFold] = useBoxFold(`w:${box.key}`);
+  const sorted = [...box.nodes].sort((x, y) => cmp(x.agent, y.agent));
   return (
     <div
       ref={boxRef}
-      className={`board ws-card resizable ${box.depth ? "worktree" : ""}`}
+      className={`board ws-card resizable ${box.depth ? "worktree" : ""} ${folded ? "is-folded" : ""}`}
       style={size.w > 1 ? { gridColumn: `span ${size.w}` } : undefined}
       data-box={`w:${box.key}`}
     >
       <ResizeHandles id={`w:${box.key}`} box={boxRef} />
       <div className="ws-card-head">
         <div className="ws-card-title">
+          <FoldButton folded={folded} onToggle={toggleFold} name={box.title} />
           {box.ws ? <WorkspaceTitle hostId={box.hostId} workspaceId={box.ws.id} title={box.title} /> : <strong>{box.title}</strong>}
           {box.ws?.kind === "worktree" ? <span className="tag">worktree{box.ws.branch ? ` · ${box.ws.branch}` : ""}</span> : null}
           {!box.ws ? <span className="tag">워크스페이스 없음</span> : null}
@@ -143,13 +147,11 @@ export function WorkspaceCard({ box, project, boards, cardProps }: { box: Worksp
           {box.ws ? <WorkspaceGroupPicker boards={boards} hostId={box.hostId} workspaceId={box.ws.id} /> : null}
         </div>
       </div>
-      {box.nodes.length || sized ? (
-        <CardList visible={size.h} fill={sized}>
-          {[...box.nodes]
-            .sort((x, y) => cmp(x.agent, y.agent))
-            .map((node) => (
-              <AgentCard key={agentKey(node.agent)} agent={node.agent} children={node.children} {...cardProps} showHost={false} />
-            ))}
+      {folded ? null : box.nodes.length || sized ? (
+        <CardList visible={size.h} fill={sized} pinned={sorted.map((n) => bucketOf(n.agent) === "attention")}>
+          {sorted.map((node) => (
+            <AgentCard key={agentKey(node.agent)} agent={node.agent} children={node.children} {...cardProps} showHost={false} />
+          ))}
         </CardList>
       ) : (
         <p className="muted small">에이전트 없음</p>

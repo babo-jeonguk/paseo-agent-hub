@@ -71,6 +71,21 @@ function injectQuestion({ q, id }) {
     if ((m.t === "state" || m.t === "agents") && m.agents) m.agents.forEach(fix); if (m.t === "agent") fix(m.agent); return JSON.stringify(m); } catch { return data; } };
   window.WebSocket = class extends Orig { set onmessage(fn) { super.onmessage = (ev) => fn({ data: patch(ev.data) }); } };
 }
+/** Many agents in a few groups (copies of the first real agent), for the phone group screen. */
+function injectGroups() {
+  const GROUPS = [{ id: "e2e-g1", name: "운영", color: "blue" }, { id: "e2e-g2", name: "허브 개발", color: "green" }, { id: "e2e-g3", name: "리서치", color: "purple" }];
+  let made = [];
+  const grow = (agents) => {
+    if (!agents.length) return agents;
+    // Newest first in each box; 작업 10 (the oldest of 허브 개발) waits for you.
+    made = Array.from({ length: 12 }, (_, i) => ({ ...agents[0], id: `e2e-fake-${i}`, title: `작업 ${i}`, status: "idle", requiresAttention: i === 10, attentionReason: i === 10 ? "finished" : null, pendingPermissions: [], updatedAt: new Date(Date.now() - i * 60_000).toISOString(), lastActivityAt: new Date(Date.now() - i * 60_000).toISOString() }));
+    return [...agents, ...made];
+  };
+  const boards = (b) => { const assign = { ...(b?.assign ?? {}) }; made.forEach((a, i) => (assign[`${a.hostId}:a:${a.id}`] = GROUPS[i % 3].id)); return { ...(b ?? {}), groups: GROUPS, assign }; };
+  const Orig = window.WebSocket;
+  const patch = (d) => { try { const m = JSON.parse(d); if ((m.t === "state" || m.t === "agents") && m.agents) m.agents = grow(m.agents); if (m.t === "state" || m.t === "boards") m.boards = boards(m.boards); return JSON.stringify(m); } catch { return d; } };
+  window.WebSocket = class extends Orig { set onmessage(fn) { super.onmessage = (ev) => fn({ data: patch(ev.data) }); } };
+}
 /** Where a question's 답하기 button is, against its pane and the screen. */
 const questionFit = (p) => p.evaluate(() => {
   const q = document.querySelector(".permission.question"); if (!q) return null;
@@ -910,6 +925,34 @@ if (wk) {
         await ta.fill(""); await v.waitForTimeout(100);
         const after = await ta.evaluate((t) => Math.round(t.getBoundingClientRect().height));
         assert(Math.abs(after - start) <= 1, `back to ${start}: ${after}`);
+      });
+      if (agents.length && scale === 1) await check(`${name}: groups scroll as one page: chips jump to a group, boxes fold, a few cards then "더 보기", nothing scrolls inside a box`, async () => {
+        const gc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const g = await gc.newPage();
+        await g.addInitScript(injectGroups);
+        await g.goto(B + "/#/"); await g.waitForSelector(".group-chips .group-chip", { timeout: 15_000 }); await g.waitForTimeout(400);
+        const inner = await g.evaluate(() => [...document.querySelectorAll(".board, .board *")].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2).length);
+        assert(inner === 0, `${inner} boxes scroll inside`);
+        const box = g.locator('[data-box="g:e2e-g3"]');
+        // 4 cards each: 3 show, the 4th behind "1개 더 보기" unless it waits for you (pinned).
+        const shown = await box.locator(".agent-card").count();
+        assert(shown === 3 && /1개 더 보기/.test(await box.locator(".more-cards").innerText()), `리서치 shows ${shown}`);
+        await box.locator(".more-cards").click(); assert((await box.locator(".agent-card").count()) === 4, "더 보기 shows all");
+        assert((await g.locator('[data-box="g:e2e-g2"] .agent-card.b-attention').count()) === 1, "a card that waits for you is never hidden behind 더 보기");
+        await g.locator('[data-box="g:e2e-g1"] .fold-btn').click();
+        assert((await g.locator('[data-box="g:e2e-g1"] .agent-card').count()) === 0, "folded");
+        await g.reload(); await g.waitForSelector(".group-chips .group-chip");
+        assert((await g.locator('[data-box="g:e2e-g1"] .agent-card').count()) === 0, "still folded after a reload");
+        await g.locator(".group-chip", { hasText: "운영" }).click(); await g.waitForTimeout(700);
+        const top = await g.evaluate(() => { const r = document.querySelector('[data-box="g:e2e-g1"]').getBoundingClientRect(); return { top: Math.round(r.top), cards: document.querySelectorAll('[data-box="g:e2e-g1"] .agent-card').length }; });
+        assert(top.cards > 0 && top.top >= 0 && top.top < 200, `chip unfolds and scrolls to the group: ${JSON.stringify(top)}`);
+        await g.evaluate(() => document.querySelector(".hk-main__body").scrollBy(0, 200)); await g.waitForTimeout(200);
+        // The box that runs past the top of the scrolled area keeps its title row there.
+        const head = await g.evaluate(() => { const main = document.querySelector(".hk-main__body").getBoundingClientRect(); const b = [...document.querySelectorAll(".board")].find((x) => { const r = x.getBoundingClientRect(); return r.top < main.top - 20 && r.bottom > main.top + 150; }); if (!b) return null; const h = b.querySelector(".board-head, .ws-card-head").getBoundingClientRect(); return Math.round(h.top - main.top); });
+        assert(head !== null && Math.abs(head) <= 2, `the group's title row stays on top while scrolling: ${head}`);
+        if (process.env.E2E_SHOTS) await g.screenshot({ path: `${process.env.E2E_SHOTS}/groups-${name.replace(/\s/g, "-")}.png` });
+        await g.evaluate(() => localStorage.removeItem("agent-hub:folded-boxes"));
+        await gc.close();
       });
       if (agents.length && scale === 1) await check(`${name}: the message box is on screen and above an open keyboard`, async () => {
         await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".composer textarea"); await v.waitForTimeout(500);

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useFolded, usePhone } from "../../hooks";
 import { api } from "../../api";
 import { groupName, placementOf, workspaceLabel, type AgentNode } from "../../boards";
 import { AgentCard } from "../../components/AgentCard";
 import { BoxGrid } from "../../boxes";
-import { GROUP_COLORS, agentKey, lastActivity, type Agent, type BoardGroup, type Boards, type Host, type Workspace } from "../../types";
+import { GROUP_COLORS, agentKey, bucketOf, lastActivity, type Agent, type BoardGroup, type Boards, type Host, type Workspace } from "../../types";
 import { CardProps, DropZone, CardSlot, BoxCards } from "./shared";
 import { compareAgents, type CardSort } from "../../order";
 
@@ -56,6 +57,9 @@ export function GroupsView({
     });
   }
   const unmapped = buckets.get(null) ?? [];
+  const phone = usePhone();
+  const urgent = (items: Array<{ node: AgentNode }>) => items.map(({ node }) => bucketOf(node.agent) === "attention");
+  const shownGroups = boards.groups.filter((g) => showHidden || !g.hidden);
 
   const renderCards = (items: Array<{ node: AgentNode; inherited: string | null }>, groupId: string | null) =>
     items.map(({ node, inherited }) => {
@@ -79,27 +83,109 @@ export function GroupsView({
 
 
   return (
-    <BoxGrid className="board-flow">
-      {boards.groups.filter((g) => showHidden || !g.hidden).map((group) => (
-        <GroupBoard
-          key={group.id}
-          group={group}
-          groups={boards.groups}
-          count={(buckets.get(group.id) ?? []).length}
-        >
-          {renderCards(buckets.get(group.id) ?? [], group.id)}
-        </GroupBoard>
-      ))}
+    <>
+      {phone && shownGroups.length ? (
+        <GroupChips
+          items={[
+            ...shownGroups.map((g) => ({ id: `g:${g.id}`, name: g.name, color: g.color, list: buckets.get(g.id) ?? [] })),
+            ...(unmapped.length ? [{ id: "g:unmapped", name: "미분류", color: "", list: unmapped }] : []),
+          ]}
+        />
+      ) : null}
+      <BoxGrid className="board-flow">
+        {shownGroups.map((group) => (
+          <GroupBoard
+            key={group.id}
+            group={group}
+            groups={boards.groups}
+            count={(buckets.get(group.id) ?? []).length}
+            attention={urgent(buckets.get(group.id) ?? []).filter(Boolean).length}
+            pinned={urgent(buckets.get(group.id) ?? [])}
+          >
+            {renderCards(buckets.get(group.id) ?? [], group.id)}
+          </GroupBoard>
+        ))}
 
-      <DropZone groupId={null} className="board unmapped" boxId="g:unmapped">
-        <div className="board-head">
-          <strong>미분류</strong>
-          <span className="muted">{unmapped.length}</span>
-          <span className="spacer" />
-        </div>
-        <BoxCards boxId="g:unmapped">{renderCards(unmapped, null)}</BoxCards>
-      </DropZone>
-    </BoxGrid>
+        <UnmappedBoard count={unmapped.length} pinned={urgent(unmapped)}>
+          {renderCards(unmapped, null)}
+        </UnmappedBoard>
+      </BoxGrid>
+    </>
+  );
+}
+
+/**
+ * Phones: the groups as a row of chips above the boxes (name, count, how many wait for you).
+ * Tapping one scrolls to that group, unfolding it.
+ */
+function GroupChips({ items }: { items: Array<{ id: string; name: string; color: string; list: Array<{ node: AgentNode }> }> }) {
+  return (
+    <nav className="group-chips" aria-label="그룹으로 이동">
+      {items.map((g) => {
+        const waiting = g.list.filter(({ node }) => bucketOf(node.agent) === "attention").length;
+        return (
+          <button
+            key={g.id}
+            type="button"
+            className={`group-chip ${g.color ? `c-${g.color}` : ""}`}
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("agent-hub:unfold", { detail: g.id }));
+              requestAnimationFrame(() => document.querySelector(`[data-box="${CSS.escape(g.id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+            }}
+          >
+            {g.color ? <i className={`swatch c-${g.color}`} aria-hidden="true" /> : null}
+            <span className="group-chip-name">{g.name}</span>
+            <span className="muted">{g.list.length}</span>
+            {waiting ? <span className="group-chip-wait" title="확인 필요">{waiting}</span> : null}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** ▾ / ▸ on a box's title row. Folded boxes show only that row (with how many wait for you). */
+export function FoldButton({ folded, onToggle, name }: { folded: boolean; onToggle: () => void; name: string }) {
+  return (
+    <button type="button" className={`icon fold-btn ${folded ? "folded" : ""}`} onClick={onToggle} aria-expanded={!folded} aria-label={`${name} ${folded ? "펼치기" : "접기"}`} title={folded ? "펼치기" : "접기"}>
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 9l6 6 6-6" />
+      </svg>
+    </button>
+  );
+}
+
+/** Folding a box, also from a group chip ("agent-hub:unfold"). */
+export function useBoxFold(boxId: string): [boolean, () => void] {
+  const [folded, setFolded] = useFolded(boxId);
+  useEffect(() => {
+    const unfold = (e: Event) => (e as CustomEvent<string>).detail === boxId && folded && setFolded(false);
+    window.addEventListener("agent-hub:unfold", unfold);
+    return () => window.removeEventListener("agent-hub:unfold", unfold);
+  });
+  return [folded, () => setFolded(!folded)];
+}
+
+function UnmappedBoard({ count, pinned, children }: { count: number; pinned: boolean[]; children: React.ReactNode[] }) {
+  const [folded, toggle] = useBoxFold("g:unmapped");
+  const waiting = pinned.filter(Boolean).length;
+  return (
+    <DropZone groupId={null} className={`board unmapped ${folded ? "is-folded" : ""}`} boxId="g:unmapped">
+      <div className="board-head">
+        <FoldButton folded={folded} onToggle={toggle} name="미분류" />
+        <strong className="board-name" onClick={toggle}>
+          미분류
+        </strong>
+        <span className="muted">{count}</span>
+        {folded && waiting ? <span className="pill attention small">확인 {waiting}</span> : null}
+        <span className="spacer" />
+      </div>
+      {folded ? null : (
+        <BoxCards boxId="g:unmapped" pinned={pinned}>
+          {children}
+        </BoxCards>
+      )}
+    </DropZone>
   );
 }
 
@@ -109,13 +195,18 @@ export function GroupBoard({
   group,
   groups,
   count,
+  attention = 0,
+  pinned,
   children,
 }: {
   group: BoardGroup;
   groups: BoardGroup[];
   count: number;
+  attention?: number;
+  pinned?: boolean[];
   children: React.ReactNode[];
 }) {
+  const [folded, toggleFold] = useBoxFold(`g:${group.id}`);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(group.name);
   const [confirm, setConfirm] = useState(false);
@@ -129,7 +220,7 @@ export function GroupBoard({
   };
   const nextColor = GROUP_COLORS[(GROUP_COLORS.indexOf(group.color) + 1) % GROUP_COLORS.length];
   return (
-    <DropZone groupId={group.id} boxId={`g:${group.id}`} className={`board c-${group.color} ${group.hidden ? "is-hidden" : ""} ${dropSide ? `group-drop-${dropSide}` : ""}`}>
+    <DropZone groupId={group.id} boxId={`g:${group.id}`} className={`board c-${group.color} ${group.hidden ? "is-hidden" : ""} ${folded ? "is-folded" : ""} ${dropSide ? `group-drop-${dropSide}` : ""}`}>
       <div
         className="board-head"
         draggable={!editing}
@@ -154,6 +245,7 @@ export function GroupBoard({
           setDropSide(null);
         }}
       >
+        <FoldButton folded={folded} onToggle={toggleFold} name={group.name} />
         <button className={`swatch big c-${group.color}`} title="색 바꾸기" onClick={() => void api.updateGroup(group.id, { color: nextColor })} />
         {editing ? (
           <form
@@ -165,11 +257,12 @@ export function GroupBoard({
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onBlur={() => setEditing(false)} />
           </form>
         ) : (
-          <strong className="board-name" onDoubleClick={() => setEditing(true)} title="더블클릭해서 이름 바꾸기">
+          <strong className="board-name" onClick={toggleFold} onDoubleClick={() => setEditing(true)} title="눌러서 접기·펼치기, 더블클릭해서 이름 바꾸기">
             {group.name}
           </strong>
         )}
         <span className="muted">{count}</span>
+        {folded && attention ? <span className="pill attention small">확인 {attention}</span> : null}
         <span className="spacer" />
         <div className="board-actions">
           <a className="icon" href={`#/new?group=${encodeURIComponent(group.id)}`} title="이 그룹에 새 에이전트" draggable={false}>
@@ -216,7 +309,11 @@ export function GroupBoard({
           )}
         </div>
       </div>
-      <BoxCards boxId={`g:${group.id}`}>{children}</BoxCards>
+      {folded ? null : (
+        <BoxCards boxId={`g:${group.id}`} pinned={pinned}>
+          {children}
+        </BoxCards>
+      )}
     </DropZone>
   );
 }
