@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import {  useMenu } from "../../a11y";
 import { usePrefs } from "../../hooks";
@@ -118,6 +118,11 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
     setInterim(partial);
   });
   useEffect(() => setText(sessionStorage.getItem(draftKey) ?? ""), [draftKey]);
+  // Phones: the box grows with its text (typed, dictated, a saved draft, or emptied after sending).
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    if (box.current && matchMedia("(pointer: coarse)").matches) fitHeight(box.current, 160);
+  }, [text, interim]);
 
   const send = async () => {
     if (dictation.listening) dictation.stop();
@@ -186,6 +191,7 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
         </div>
       ) : null}
       <textarea
+        ref={box}
         onFocus={() => warmAgent(hostId, agentId)}
         onPaste={(e) => {
           const files = [...e.clipboardData.items].filter((it) => it.kind === "file").map((it) => it.getAsFile()).filter((f): f is File => !!f);
@@ -209,13 +215,6 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
           }
         }}
         rows={matchMedia("(pointer: coarse)").matches ? 1 : 3}
-        onInput={(e) => {
-          // Grow with the text on phones, up to about six lines.
-          const t = e.currentTarget;
-          if (!matchMedia("(pointer: coarse)").matches) return;
-          t.style.height = "auto";
-          t.style.height = `${Math.min(t.scrollHeight, 160)}px`;
-        }}
         enterKeyHint="enter"
       />
       <div className="composer-actions">
@@ -281,4 +280,27 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
       </div>
     </div>
   );
+}
+
+let measurer: HTMLTextAreaElement | null = null;
+
+/**
+ * Sets a textarea's height to fit its text. Measures on an off-screen copy, so the box itself never
+ * collapses for a moment while typing (that made it, and the 한글 composing underline, jump).
+ */
+export function fitHeight(t: HTMLTextAreaElement, max: number): void {
+  if (!measurer) {
+    measurer = document.createElement("textarea");
+    measurer.setAttribute("aria-hidden", "true");
+    measurer.tabIndex = -1;
+    Object.assign(measurer.style, { position: "absolute", top: "-9999px", left: "-9999px", visibility: "hidden", height: "0", minHeight: "0", overflow: "hidden" });
+    document.body.appendChild(measurer);
+  }
+  const cs = getComputedStyle(t);
+  for (const p of ["font", "letterSpacing", "wordSpacing", "lineHeight", "padding", "border", "boxSizing", "whiteSpace", "wordBreak", "overflowWrap", "tabSize"] as const) measurer.style[p] = cs[p];
+  measurer.style.width = `${t.getBoundingClientRect().width}px`;
+  measurer.value = t.value || " ";
+  const border = cs.boxSizing === "border-box" ? parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) : 0;
+  const want = `${Math.min(Math.max(measurer.scrollHeight + border, parseFloat(cs.minHeight) || 0), max)}px`;
+  if (t.style.height !== want) t.style.height = want;
 }

@@ -895,6 +895,22 @@ if (wk) {
         assert(f.hash.startsWith("#/agent/") && f.focused && f.top >= 0 && f.top < f.vh, JSON.stringify(f));
         await qc.close();
       });
+      if (agents.length && scale === 1) await check(`${name}: typing 한글 grows the message box without it collapsing in between, and it shrinks back when emptied`, async () => {
+        await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".composer textarea"); await v.waitForTimeout(300);
+        const ta = v.locator(".composer textarea");
+        const start = await ta.evaluate((t) => Math.round(t.getBoundingClientRect().height));
+        await ta.evaluate((t) => { window.__heights = []; new MutationObserver(() => window.__heights.push(t.style.height)).observe(t, { attributes: true, attributeFilter: ["style"] }); });
+        await ta.focus();
+        for (const line of ["안녕하세요 한글을 쓰고 있어요", "둘째 줄입니다", "셋째 줄", "넷째"]) { await v.keyboard.type(line, { delay: 5 }); await v.keyboard.press("Enter"); }
+        const r = await ta.evaluate((t) => ({ heights: window.__heights, now: Math.round(t.getBoundingClientRect().height), scroll: t.scrollHeight > t.clientHeight + 1 }));
+        const px = r.heights.map((x) => parseFloat(x));
+        assert(!r.heights.includes("auto") && !r.heights.includes(""), `never reset in between: ${r.heights.join(",")}`);
+        assert(px.every((x, i) => i === 0 || x >= px[i - 1]), `only grows while typing: ${r.heights.join(",")}`);
+        assert(r.now > start + 40 && (!r.scroll || r.now >= 159), `grew to fit (scrolls only at the 160px cap): ${start} → ${r.now}`);
+        await ta.fill(""); await v.waitForTimeout(100);
+        const after = await ta.evaluate((t) => Math.round(t.getBoundingClientRect().height));
+        assert(Math.abs(after - start) <= 1, `back to ${start}: ${after}`);
+      });
       if (agents.length && scale === 1) await check(`${name}: the message box is on screen and above an open keyboard`, async () => {
         await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".composer textarea"); await v.waitForTimeout(500);
         const vh = await v.evaluate(() => innerHeight);

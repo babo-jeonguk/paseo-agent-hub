@@ -12,6 +12,15 @@ export interface HubNote {
 
 export const HUB_NOTES: HubNote[] = [
   {
+    version: "0.11.1",
+    date: "2026-12-15",
+    title: "폰에서 한글 입력 떨림",
+    items: [
+      "폰 메시지 칸에 한글을 쓸 때 칸 높이가 글자마다 줄었다 늘어나서, 칸과 조합 중인 글자 밑줄이 위아래로 흔들리던 것 고침",
+      "보낸 뒤 메시지 칸이 원래 높이로 돌아옴",
+    ],
+  },
+  {
     version: "0.11.0",
     date: "2026-12-15",
     title: "카드 크기",
