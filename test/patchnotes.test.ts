@@ -20,3 +20,16 @@ test("only published stable releases are kept, newest first as given", () => {
   assert.deepEqual(list.map((r) => r.version), ["0.20.2", "0.20.0"]);
   assert.equal(list[1].url, "https://github.com/getpaseo/paseo/releases/tag/v0.20.0");
 });
+
+test("hub patch notes: newest first, one version each, real dates, the latest is package.json's version", async () => {
+  const { HUB_NOTES } = await import("../web/patchnotes.ts");
+  const pkg = JSON.parse((await import("node:fs")).readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(HUB_NOTES[0].version, pkg.version, "bump package.json with a new note");
+  const versions = HUB_NOTES.map((n) => n.version);
+  assert.equal(new Set(versions).size, versions.length, "no version twice");
+  for (let i = 1; i < HUB_NOTES.length; i++) {
+    assert.ok(olderThan(HUB_NOTES[i].version, HUB_NOTES[i - 1].version), `${HUB_NOTES[i].version} before ${HUB_NOTES[i - 1].version}`);
+    assert.ok(HUB_NOTES[i].date <= HUB_NOTES[i - 1].date, `${HUB_NOTES[i].version} date`);
+  }
+  for (const n of HUB_NOTES) assert.match(n.date, /^\d{4}-\d{2}-\d{2}$/, `v${n.version}: date as YYYY-MM-DD`);
+});

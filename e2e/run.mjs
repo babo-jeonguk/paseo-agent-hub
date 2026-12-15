@@ -231,8 +231,13 @@ for (const [w, h, label, dark] of [[1440, 900, "desktop", false], [1440, 900, "d
       await v.route("**/api/patchnotes/paseo", (r) => r.fulfill({ json: { latest: "9.9.9", releases: [{ tag: "v9.9.9", version: "9.9.9", date: "2026-12-08T00:00:00Z", body: "### Fixed\n- Something got fixed", url: "https://example.com/r" }], fetchedAt: null, stale: false, error: null } }));
       await v.goto(B + "/"); await v.waitForSelector(".app-shell");
       await v.goto(B + "/#/patchnotes"); await v.waitForSelector(".note-release");
-      const newest = (await import(`${root}web/patchnotes.ts`).catch(() => null))?.HUB_NOTES?.[0]?.date ?? readFileSync(join(root, "web/patchnotes.ts"), "utf8").match(/date: "([^"]+)"/)[1];
-      assert((await v.locator(".note-release").first().innerText()).includes(newest), `hub notes first (newest ${newest})`);
+      const src = readFileSync(join(root, "web/patchnotes.ts"), "utf8");
+      const newest = src.match(/version: "([^"]+)"/)[1], [y, m, d] = src.match(/date: "(\d{4})-(\d{2})-(\d{2})"/).slice(1).map(Number);
+      const first = await v.locator(".note-release summary").first().innerText();
+      // Like the Paseo tab: version, the day (2026. 12. 15.), a GitHub release link.
+      assert(first.includes(`v${newest}`) && first.includes(`${y}. ${m}. ${d}.`), `hub notes first: ${first}`);
+      const link = await v.locator(".note-release summary a.note-link").first().getAttribute("href");
+      assert(link.endsWith(`/releases/tag/v${newest}`), link);
       await v.getByRole("tab", { name: "Paseo" }).click();
       await v.waitForSelector("text=Something got fixed");
       assert((await v.locator(".note-release summary").first().innerText()).includes("v9.9.9"), "paseo release title");

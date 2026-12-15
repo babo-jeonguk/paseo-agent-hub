@@ -1,5 +1,10 @@
-/** 에이전트허브 patch notes, newest first. Add an entry here with each user-visible release. */
+/**
+ * 에이전트허브 patch notes, newest first. Each user-visible release gets an entry: the next version
+ * (also in package.json), the day it shipped, and a GitHub release with the same tag (v<version>).
+ */
 export interface HubNote {
+  version: string;
+  /** YYYY-MM-DD, the day it shipped. */
   date: string;
   title: string;
   items: string[];
@@ -7,8 +12,18 @@ export interface HubNote {
 
 export const HUB_NOTES: HubNote[] = [
   {
-    date: "12/12 새벽",
-    title: "로그인한 기기, 로그인 실패 알림, 질문 바로 열기, 파일 패널",
+    version: "0.10.0",
+    date: "2026-12-15",
+    title: "패치노트 정리",
+    items: [
+      "패치노트에 버전과 날짜를 붙이고, 버전마다 GitHub 릴리스로 연결",
+      "로그인 실패 알림은 없앰 (실패 기록은 서버 로그에만)",
+    ],
+  },
+  {
+    version: "0.9.0",
+    date: "2026-12-12",
+    title: "로그인한 기기, 질문 바로 열기, 파일 패널",
     items: [
       "설정 → 계정에 '로그인한 기기': 기기 종류, 마지막 접속, 주소. 기기마다 따로 로그아웃",
       "로그아웃하면 그 쿠키는 다시 못 씀",
@@ -18,7 +33,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/11 밤 2",
+    version: "0.8.0",
+    date: "2026-12-11",
     title: "패스키(Face ID), 질문 알림, 다른 기기 로그아웃",
     items: [
       "패스키: 설정 → 계정에서 '이 기기에 패스키 추가'를 하면, 로그인 화면에서 '패스키로 들어가기'를 누르고 Face ID만 하면 들어감. 서버에는 공개 키만 저장",
@@ -28,7 +44,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/11 밤",
+    version: "0.7.0",
+    date: "2026-12-11",
     title: "아이디·비밀번호 로그인",
     items: [
       "설정 → 계정에서 아이디·비밀번호를 정하면, 로그인 화면이 접근 토큰 대신 아이디·비밀번호로 바뀜. 비밀번호는 원문 없이 해시로만 저장",
@@ -37,7 +54,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/11",
+    version: "0.6.0",
+    date: "2026-12-11",
     title: "폰 화면 다듬기",
     items: [
       "새 로고: 안테나 달고 손 흔드는 졸라맨 에이전트(얇은 선, 클래식 블루). 탭 아이콘은 작게 봐도 보이게 굵은 판",
@@ -51,7 +69,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/10",
+    version: "0.5.0",
+    date: "2026-12-11",
     title: "테마 색, iPhone 화면 테스트",
     items: [
       "에이전트가 이미지 파일을 읽으면(Kiro 등의 읽기 도구) 그 줄 아래에 그림이 바로 보임. Claude처럼 답에 같은 그림을 다시 붙이는 경우는 한 번만",
@@ -69,7 +88,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/09",
+    version: "0.4.0",
+    date: "2026-12-10",
     title: "빠른 이미지 보내기, 중지 버튼, 하위 에이전트 보기",
     items: [
       "iPhone 홈 화면 앱에서 앱이 화면보다 68px 길어 입력창이 안 보이던 것 고침(hkaiservice 0.5.3). 폰에서 잰 실제 화면 높이에 맞춤",
@@ -97,7 +117,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/08–09",
+    version: "0.3.0",
+    date: "2026-12-09",
     title: "기록, 즐겨찾기, 자동화, 음성",
     items: [
       "메모장, 아이디어, 위키를 허브 안으로 옮김. 위키 변경 이력과 되돌리기, 에이전트 답을 메모나 위키로 저장",
@@ -115,7 +136,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/07",
+    version: "0.2.0",
+    date: "2026-12-07",
     title: "파일, 메모 패널, 정리",
     items: [
       "채팅 옆에 파일 패널(폴더 보기, 미리보기, 복사, 다운로드)과 메모 패널",
@@ -126,7 +148,8 @@ export const HUB_NOTES: HubNote[] = [
     ],
   },
   {
-    date: "12/04–06",
+    version: "0.1.0",
+    date: "2026-12-06",
     title: "처음 공개",
     items: [
       "여러 Paseo 데몬의 에이전트를 한 화면에 모으는 웹 대시보드",
@@ -138,4 +161,6 @@ export const HUB_NOTES: HubNote[] = [
 ];
 
 /** Names the newest entry; the sidebar shows "새" until the patch notes were opened with this one on top. */
-export const LATEST_NOTE = `${HUB_NOTES[0].date}|${HUB_NOTES[0].title}`;
+export const LATEST_NOTE = `v${HUB_NOTES[0].version}`;
+
+export const releaseUrl = (version: string) => `https://github.com/tkfka1/paseo-agent-hub/releases/tag/v${version}`;

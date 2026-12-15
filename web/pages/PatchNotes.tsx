@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, type PaseoNotes } from "../api";
 import { Markdown } from "../components/Markdown";
-import { HUB_NOTES } from "../patchnotes";
+import { HUB_NOTES, releaseUrl } from "../patchnotes";
 
 type Tab = "hub" | "paseo";
 
-const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString("ko-KR", { year: "numeric", month: "numeric", day: "numeric" }) : "");
+const day = (iso: string) => (iso ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00` : iso).toLocaleDateString("ko-KR", { year: "numeric", month: "numeric", day: "numeric" }) : "");
 
 function PaseoTab() {
   const [notes, setNotes] = useState<PaseoNotes | null>(null);
@@ -52,10 +52,14 @@ export function PatchNotes() {
       </div>
       {tab === "hub" ? (
         HUB_NOTES.map((n, i) => (
-          <details key={n.date + n.title} className="note-release" open={i === 0}>
+          <details key={n.version} className="note-release" open={i === 0}>
             <summary>
-              <strong>{n.date}</strong>
-              <span className="muted"> · {n.title}</span>
+              <strong>v{n.version}</strong>
+              <span className="muted small"> · {day(n.date)}</span>
+              <span className="note-title"> {n.title}</span>
+              <a className="small note-link" href={releaseUrl(n.version)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                GitHub
+              </a>
             </summary>
             <ul className="note-body">
               {n.items.map((x) => (
