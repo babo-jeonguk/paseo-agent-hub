@@ -5,8 +5,7 @@ import fastifyCompress from "@fastify/compress";
 import zlib from "node:zlib";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { z } from "zod";
-import { Passkeys, relyingParty } from "./passkeys.js";
-import { AttemptLimiter, SESSION_COOKIE, TokenAuth, accountProblem } from "./auth.js";
+import { TokenAuth } from "./auth.js";
 import { config } from "./config.js";
 import { HostManager } from "./hostManager.js";
 import { BoardStore } from "./boards.js";
@@ -16,6 +15,7 @@ import { Notifier } from "./notify.js";
 import { ThumbStore } from "./thumbs.js";
 import { openStorage } from "./storage.js";
 import { HostStore } from "./store.js";
+import { authRoutes } from "./routes/auth.js";
 import { hostsRoutes } from "./routes/hosts.js";
 import { autoapproveRoutes } from "./routes/autoapprove.js";
 import { backupRoutes } from "./routes/backup.js";
@@ -77,7 +77,6 @@ if (generated) {
 } else if (tokenFile) {
   app.log.info({ tokenFile }, "access token loaded from file");
 }
-const loginLimiter = new AttemptLimiter(10, 60_000);
 
 /** Static files and the login endpoint are public; everything else under /api needs a session. */
 const PUBLIC_API = new Set(["/api/session", "/api/login", "/api/logout", "/api/version", "/api/passkeys/login/options", "/api/passkeys/login"]);
@@ -123,11 +122,6 @@ app.addHook("onRequest", async (request, reply) => {
   return reply.code(401).send({ error: "로그인이 필요합니다.", code: "unauthorized", detail: null });
 });
 
-function sessionCookie(request: { protocol: string }, value: string, maxAge: number): string {
-  const secure = request.protocol === "https" ? "; Secure" : "";
-  return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
-}
-
 app.setErrorHandler((error: Any, request, reply) => {
   if (error instanceof z.ZodError) {
     void reply.code(400).send({ error: error.issues[0]?.message ?? "잘못된 요청입니다.", code: "invalid_request", detail: null });
@@ -143,106 +137,8 @@ await app.register(fastifyCompress, { global: true, threshold: 1024, encodings: 
 await app.register(fastifyWebsocket, { options: { maxPayload: 4 * 1024 * 1024 } });
 
 app.get("/healthz", async () => ({ ok: true, storage: storage.kind, keepAlive: (storage as Any).lastKeepAlive ?? null, timelineCache: timelineCache?.stats() }));
-app.get("/api/session", async (request) => {
-  const authenticated = auth.isAuthorized(request.headers);
-  return { authenticated, account: auth.hasAccount(), passkeys: passkeys.count() > 0, ...(authenticated ? { username: auth.accountName() } : {}) };
-});
-app.post("/api/login", async (request, reply) => {
-  if (!loginLimiter.allow(request.ip)) {
-    return reply.code(429).send({ error: "시도가 너무 많습니다. 잠시 후 다시 해보세요.", code: "rate_limited", detail: null });
-  }
-  // 아이디·비밀번호, or the access token (scripts, and the way back in when the password is lost).
-  const body = z
-    .union([z.object({ username: z.string().max(80), password: z.string().max(200) }), z.object({ token: z.string().max(512) })])
-    .parse(request.body);
-  const ok = "token" in body ? auth.checkToken(body.token) : await auth.checkPassword(body.username, body.password);
-  if (!ok) {
-    request.log.warn({ ip: request.ip, by: "token" in body ? "token" : "password" }, "login failed");
-    return "token" in body
-      ? reply.code(401).send({ error: "토큰이 맞지 않습니다.", code: "invalid_token", detail: null })
-      : reply.code(401).send({ error: "아이디 또는 비밀번호가 맞지 않습니다.", code: "invalid_login", detail: null });
-  }
-  const session = auth.issueSession({ ua: request.headers["user-agent"], ip: request.ip });
-  void reply.header("set-cookie", sessionCookie(request, session.value, session.maxAgeSeconds));
-  return { authenticated: true };
-});
-// ---- passkeys ------------------------------------------------------------
-const passkeys = new Passkeys(storage);
-await passkeys.load();
-const rpOf = (request: FastifyRequest) => relyingParty(config.publicUrl, typeof request.headers.origin === "string" ? request.headers.origin : undefined);
-const noRp = (reply: FastifyReply) => reply.code(400).send({ error: "이 주소에서는 패스키를 쓸 수 없습니다 (HUB_PUBLIC_URL 설정 필요).", code: "no_rp", detail: null });
-app.get("/api/passkeys", async () => ({ passkeys: passkeys.view() }));
-app.post("/api/passkeys/register/options", async (request, reply) => {
-  const rp = rpOf(request);
-  if (!rp) return noRp(reply);
-  return passkeys.registrationOptions(rp, auth.accountName() ?? "admin");
-});
-app.post("/api/passkeys/register", async (request, reply) => {
-  const rp = rpOf(request);
-  if (!rp) return noRp(reply);
-  const body = z.object({ response: z.record(z.string(), z.unknown()), name: z.string().max(80).optional() }).parse(request.body);
-  const key = await passkeys.register(rp, body.response as never, body.name ?? "");
-  request.log.warn({ ip: request.ip, name: key.name }, "passkey added");
-  return { ok: true, passkey: { id: key.id, name: key.name } };
-});
-app.delete("/api/passkeys/:id", async (request) => ({ ok: await passkeys.remove((request.params as Record<string, string>).id) }));
-app.post("/api/passkeys/login/options", async (request, reply) => {
-  if (!loginLimiter.allow(request.ip)) return reply.code(429).send({ error: "시도가 너무 많습니다. 잠시 후 다시 해보세요.", code: "rate_limited", detail: null });
-  const rp = rpOf(request);
-  if (!rp) return noRp(reply);
-  return passkeys.authenticationOptions(rp);
-});
-app.post("/api/passkeys/login", async (request, reply) => {
-  const rp = rpOf(request);
-  if (!rp) return noRp(reply);
-  const body = z.object({ response: z.record(z.string(), z.unknown()) }).parse(request.body);
-  if (!(await passkeys.authenticate(rp, body.response as never))) {
-    request.log.warn({ ip: request.ip }, "passkey login failed");
-    return reply.code(401).send({ error: "패스키로 들어가지 못했습니다.", code: "invalid_passkey", detail: null });
-  }
-  const session = auth.issueSession({ ua: request.headers["user-agent"], ip: request.ip });
-  void reply.header("set-cookie", sessionCookie(request, session.value, session.maxAgeSeconds));
-  return { authenticated: true };
-});
-
-/** Sets or changes 아이디·비밀번호 (signed in). A change needs the current password; this browser stays in. */
-app.put("/api/account", async (request, reply) => {
-  const body = z.object({ username: z.string().max(80), password: z.string().max(200), current: z.string().max(200).optional() }).parse(request.body);
-  const problem = accountProblem(body.username.trim(), body.password);
-  if (problem) return reply.code(400).send({ error: problem, code: "weak", detail: null });
-  if (auth.hasAccount()) {
-    if (!loginLimiter.allow(request.ip)) return reply.code(429).send({ error: "시도가 너무 많습니다. 잠시 후 다시 해보세요.", code: "rate_limited", detail: null });
-    if (!(await auth.checkPassword(auth.accountName(), body.current ?? ""))) return reply.code(403).send({ error: "지금 비밀번호가 맞지 않습니다.", code: "wrong_current", detail: null });
-  }
-  await auth.setAccount(body.username, body.password);
-  request.log.warn({ ip: request.ip, username: body.username.trim() }, "login account changed");
-  const session = auth.issueSession({ ua: request.headers["user-agent"], ip: request.ip });
-  void reply.header("set-cookie", sessionCookie(request, session.value, session.maxAgeSeconds));
-  return { ok: true, username: auth.accountName() };
-});
-/** 다른 기기 모두 로그아웃 (signed in): every other browser has to sign in again; this one stays in. */
-app.post("/api/sessions/revoke", async (request, reply) => {
-  await auth.signOutEverywhere();
-  request.log.warn({ ip: request.ip }, "signed out every other session");
-  const session = auth.issueSession({ ua: request.headers["user-agent"], ip: request.ip });
-  void reply.header("set-cookie", sessionCookie(request, session.value, session.maxAgeSeconds));
-  return { ok: true };
-});
-/** 로그인한 기기: list, and sign one out. */
-app.get("/api/sessions", async (request) => ({ devices: auth.listDevices(auth.sessionOf(request.headers)) }));
-app.delete("/api/sessions/:id", async (request, reply) => {
-  const id = (request.params as Record<string, string>).id;
-  const mine = auth.listDevices(auth.sessionOf(request.headers)).find((d) => d.current)?.id;
-  if (id === mine) return reply.code(400).send({ error: "이 기기는 로그아웃 버튼으로 나가세요.", code: "current_session", detail: null });
-  const ok = await auth.revokeDevice(id);
-  if (ok) request.log.warn({ ip: request.ip }, "signed out one device");
-  return { ok };
-});
-app.post("/api/logout", async (request, reply) => {
-  await auth.endSession(auth.sessionOf(request.headers));
-  void reply.header("set-cookie", sessionCookie(request, "", 0));
-  return { authenticated: false };
-});
+// 로그인, 계정, 패스키, 로그인한 기기 (public ones are listed in PUBLIC_API above).
+await authRoutes(app, { auth, storage });
 
 // ---- routes, by area (server/routes/) ------------------------------------
 const records = new RecordStore(storage, (kind) => manager.emit("records", { kind }));
