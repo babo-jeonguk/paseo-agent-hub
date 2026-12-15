@@ -30,3 +30,14 @@ test("a subagent's conversation is passed on with its error, if any", async () =
   const none = await subagentTimeline(ref({ fetchProviderSubagentTimeline: async () => ({}) }), "p", "s", 10);
   assert.deepEqual(none, { entries: [], hasOlder: false, error: null });
 });
+
+test("the browser's media extensions are the ones the server serves", async () => {
+  const { mediaMime } = await import("../server/hostOps.ts");
+  const { IMAGE_PATH, VIDEO_PATH, AUDIO_PATH } = await import("../web/media.ts");
+  const served = ["png", "jpg", "jpeg", "gif", "webp", "webm", "mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac"];
+  for (const ext of served) assert.ok(mediaMime(`a.${ext}`), `${ext} served`);
+  for (const ext of served) assert.ok([IMAGE_PATH, VIDEO_PATH, AUDIO_PATH].some((r) => r.test(`a.${ext}`)), `${ext} shown`);
+  for (const ext of ["webm", "mp4", "m4v", "mov"]) assert.ok(VIDEO_PATH.test(`a.${ext}`) && mediaMime(`a.${ext}`)!.startsWith("video/"));
+  for (const ext of ["mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac"]) assert.ok(AUDIO_PATH.test(`a.${ext}`) && mediaMime(`a.${ext}`)!.startsWith("audio/"));
+  assert.equal(mediaMime("a.svg"), null, "never svg");
+});

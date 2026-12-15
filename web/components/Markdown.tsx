@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { CopyButton, InlineCode } from "./Copy";
-import { AgentImage, AgentMedia, IMAGE_PATH, ImagePathPreview } from "./AgentImage";
+import { AgentImage, AgentMedia, ImagePathPreview } from "./AgentImage";
+import { IMAGE_PATH, VIDEO_PATH } from "../media";
 import { usePrefs } from "../hooks";
 
 /**
@@ -167,7 +168,7 @@ function inlineNodes(text: string, newTab: boolean): ReactNode[] {
           <code>{code}</code>
         </a>,
       );
-    else if (match[1] && (IMAGE_PATH.test(code) || /\.(webm|mp4|m4v|mov)$/i.test(code)))
+    else if (match[1] && (IMAGE_PATH.test(code) || VIDEO_PATH.test(code)))
       out.push(
         <Fragment key={key++}>
           <InlineCode text={code} />

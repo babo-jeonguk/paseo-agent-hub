@@ -18,7 +18,7 @@ import { installDragScroll } from "./dragScroll";
 import { Usage } from "./pages/Usage";
 import { FavoritesPage } from "./pages/Favorites";
 import { disablePush, enablePush, pushState, type PushState } from "./push";
-import { useStored, usePrefs } from "./hooks";
+import { useMedia, useStored, usePrefs } from "./hooks";
 import { live, useLive } from "./live";
 import { AgentPage } from "./pages/AgentPage";
 import { Dashboard } from "./pages/Dashboard";
@@ -89,17 +89,6 @@ export function App() {
 }
 
 const WIDE_QUERY = "(min-width: 1200px)";
-
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(() => matchMedia(query).matches);
-  useEffect(() => {
-    const mq = matchMedia(query);
-    const onChange = () => setMatches(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [query]);
-  return matches;
-}
 
 function titleOf(route: Route): string {
   switch (route.page) {

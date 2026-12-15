@@ -1,10 +1,10 @@
 import { createContext, useContext, useState } from "react";
+import { IMAGE_PATH, VIDEO_PATH } from "../media";
 import { Modal } from "./Modal";
 
 /** The agent whose files a reply's images come from (set around a chat; absent elsewhere). */
 export const ImageSource = createContext<{ hostId: string; agentId: string; cwd: string } | null>(null);
 
-export const IMAGE_PATH = /\.(png|jpe?g|gif|webp|avif)$/i;
 
 /**
  * Where an image in a reply can be loaded from: data: URLs as they are, files of the agent's
@@ -80,7 +80,7 @@ export function AgentImage({ src, alt }: { src: string; alt: string }) {
 /** `out/chart.png` in a reply: the path, and a 보기 button that opens the picture when it is in the agent's folder. */
 export function ImagePathPreview({ path }: { path: string }) {
   const ctx = useContext(ImageSource);
-  const video = /\.(webm|mp4|m4v|mov)$/i.test(path);
+  const video = VIDEO_PATH.test(path);
   const url = video ? mediaUrl(path, ctx) : IMAGE_PATH.test(path) ? imageUrl(path, ctx) : null;
   const [zoom, setZoom] = useState(false);
   if (!url) return null;
@@ -98,7 +98,6 @@ export function ImagePathPreview({ path }: { path: string }) {
   );
 }
 
-export const VIDEO_PATH = /\.(webm|mp4|m4v|mov)$/i;
 
 /**
  * Where a picture or video a reply links to can be played from: the hub's media route, for a file

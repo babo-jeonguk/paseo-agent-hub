@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type FileEntry } from "../api";
 import { CopyButton } from "./Copy";
+import { AUDIO_PATH, PDF_PATH, VIDEO_PATH } from "../media";
 
 const size = (n?: number) =>
   n == null ? "" : n < 1024 ? `${n} B` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
@@ -126,7 +127,7 @@ function FileView({ hostId, agentId, path, onBack, onClose }: { hostId: string; 
     if (at < 0) return;
     body.current?.querySelector(`[data-ln="${hits[at]}"]`)?.scrollIntoView({ block: "center" });
   }, [at, hits]);
-  const kind = file?.kind === "binary" ? (VIDEO.test(path) ? "video" : AUDIO.test(path) ? "audio" : PDF.test(path) ? "pdf" : "binary") : file?.kind;
+  const kind = file?.kind === "binary" ? (VIDEO_PATH.test(path) ? "video" : AUDIO_PATH.test(path) ? "audio" : PDF_PATH.test(path) ? "pdf" : "binary") : file?.kind;
   return (
     <div className="files-panel">
       <div className="files-head">
@@ -219,9 +220,6 @@ function FileView({ hostId, agentId, path, onBack, onClose }: { hostId: string; 
   );
 }
 
-const VIDEO = /\.(webm|mp4|m4v|mov)$/i;
-const AUDIO = /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i;
-const PDF = /\.pdf$/i;
 
 /** A line with each match of `needle` (already lower-cased) marked. */
 function Marked({ text, needle }: { text: string; needle: string }) {

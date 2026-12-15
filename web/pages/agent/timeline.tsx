@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { AgentImage, IMAGE_PATH } from "../../components/AgentImage";
+import { AgentImage } from "../../components/AgentImage";
+import { IMAGE_PATH } from "../../media";
 import { api } from "../../api";
 import { CopyButton } from "../../components/Copy";
 import { SaveToRecord } from "../../components/SaveToRecord";
