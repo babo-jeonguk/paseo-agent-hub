@@ -1,0 +1,200 @@
+/*
+ * Group and workspace boxes, and the agent cards in them (그룹, 워크스페이스, 보관된 에이전트).
+ * One place for these: each selector appears once, phones and card sizes at the end.
+ */
+
+/* ---- The box grid ------------------------------------------------------------------------------
+   BoxGrid (web/boxes.tsx) sets the columns inline from the measured width and 카드 크기; boxes pack
+   to the top-left. */
+.board-flow { display: grid; grid-auto-flow: row dense; align-items: start; gap: 10px; }
+.board-flow > .board { min-width: 0; }
+
+/* ---- A box (group, 미분류, workspace) ----------------------------------------------------------- */
+.board { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; border: 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--g, var(--border)) 18%, transparent); background: color-mix(in srgb, var(--g, var(--muted)) 5%, var(--bg)); transition: box-shadow .1s; }
+.board::before { content: none; }
+.board.unmapped { box-shadow: inset 0 0 0 1px var(--border); background: transparent; }
+.board.is-hidden { opacity: 0.6; }
+.board.is-folded { padding-block: 6px; }
+.board.drop-over { box-shadow: 0 0 0 2px var(--g, var(--accent)); }
+.board.group-drop-before { box-shadow: -3px 0 0 0 var(--accent); }
+.board.group-drop-after { box-shadow: 3px 0 0 0 var(--accent); }
+
+.board-head { display: flex; align-items: center; gap: 8px; min-height: 24px; font-size: 13px; }
+.board-head[draggable="true"] { cursor: grab; }
+.board-head form input { padding: 4px 8px; font-weight: 600; }
+.board-head .swatch.big { border-radius: 50%; box-shadow: 0 0 0 3px color-mix(in srgb, var(--g) 20%, transparent); }
+.board-name { cursor: pointer; }
+.board-actions { display: flex; align-items: center; gap: 2px; opacity: 0.55; }
+.board:hover .board-actions { opacity: 1; }
+.board-actions a.icon { display: inline-grid; place-items: center; text-decoration: none; color: inherit; }
+.board-actions .icon.on { color: var(--accent); }
+
+/* ▾ on a box's title row; a folded box is just that row */
+.fold-btn { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; margin-inline-start: -4px; color: var(--muted); border-radius: 6px; flex: none; }
+.fold-btn svg { transition: transform 0.15s; }
+.fold-btn.folded svg { transform: rotate(-90deg); }
+
+/* + 그룹 (page header) */
+.new-group { display: flex; gap: 8px; }
+.new-group input { flex: 1; padding: 6px 10px; font-size: 13px; }
+.page-actions .new-group { margin: 0; }
+
+/* Resizing a box: handles on every edge and corner, snapping to columns and cards */
+.board.resizable { position: relative; }
+body.box-resizing .board.resizable { transition: none; }
+.box-handle { position: absolute; z-index: 6; }
+.box-handle.h-n, .box-handle.h-s { left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
+.box-handle.h-n { top: -4px; }
+.box-handle.h-s { bottom: -4px; }
+.box-handle.h-e, .box-handle.h-w { top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
+.box-handle.h-e { right: -4px; }
+.box-handle.h-w { left: -4px; }
+.box-handle.h-ne, .box-handle.h-nw, .box-handle.h-se, .box-handle.h-sw { width: 14px; height: 14px; }
+.box-handle.h-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+.box-handle.h-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+.box-handle.h-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+.box-handle.h-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+.box-handle.h-se::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 7px; height: 7px; border-right: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 0 0 3px 0; opacity: 0; transition: opacity .12s; }
+.board.resizable:hover > .box-handle.h-se::after { opacity: 1; }
+.box-handle:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 4px; }
+.box-size-hint { position: absolute; right: 10px; bottom: 10px; z-index: 7; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #fff; background: var(--accent); pointer-events: none; }
+
+/* ---- Workspace boxes (also .board) ------------------------------------------------------------- */
+.ws-card.worktree { margin-left: 14px; }
+.ws-flow > .ws-card.worktree { border-left: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.ws-card-head { display: flex; flex-direction: column; gap: 4px; }
+.ws-card .ws-card-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: nowrap; }
+.ws-card-title strong { font-size: 13.5px; }
+/* One-line titles, so every column's cards start at the same height. */
+.ws-card .ws-card-title strong, .ws-card .ws-card-title .ws-title { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-title { cursor: text; }
+.ws-title-input { padding: 3px 7px; font-weight: 600; font-size: 13.5px; }
+.ws-rename { opacity: 0; font-size: 12px; padding: 0 4px; min-height: 0; height: 20px; }
+.ws-card-title:hover .ws-rename, .ws-rename:focus-visible { opacity: 0.8; }
+.ws-dir { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: ui-monospace, monospace; font-size: 11px; }
+.ws-project { font-family: inherit; margin-right: 6px; padding: 0 5px; border-radius: 5px; background: var(--soft); color: var(--text); }
+.ws-card-stats { display: flex; align-items: center; gap: 6px; }
+
+/* ---- Cards in a box: one column, `cardsVisible` tall, the rest scroll inside (not on phones) ---- */
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.board-flow > .board .card-list { position: relative; grid-template-columns: minmax(0, 1fr); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 22%, transparent) transparent; padding: 2px 4px 2px 2px; margin: -2px -4px -2px -2px; }
+.board-flow > .board .card-list::-webkit-scrollbar { width: 6px; }
+.board-flow > .board .card-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 22%, transparent); border-radius: 3px; }
+
+/* Dragging a card above or below another */
+.card-slot { position: relative; }
+.card-slot.drop-before::before, .card-slot.drop-after::after { content: ""; position: absolute; left: 4px; right: 4px; height: 3px; border-radius: 2px; background: var(--accent); z-index: 2; }
+.card-slot.drop-before::before { top: -5px; }
+.card-slot.drop-after::after { bottom: -5px; }
+
+/* ---- An agent card: every card the same height (one-line title, fixed body slot, footer row) ---- */
+.agent-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 11px 8px; border: 1px solid color-mix(in srgb, var(--border) 60%, transparent); border-radius: 10px; background: var(--panel); color: var(--text); cursor: pointer; min-width: 0; text-decoration: none; box-shadow: var(--lift); overflow: hidden; transition: transform 120ms, box-shadow 120ms, border-color 120ms; }
+.agent-card:hover { transform: translateY(-1px); box-shadow: var(--lift-hover); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.agent-card[draggable="true"]:active { cursor: grabbing; }
+.agent-card.selected { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), var(--lift); }
+.agent-card.picked { box-shadow: 0 0 0 2px var(--accent); }
+.agent-card.archived { opacity: 0.75; cursor: pointer; }
+/* Status: a thin bar on top (running: a moving light) and the left edge */
+.agent-card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: transparent; }
+.agent-card.b-attention { border-left-color: var(--warn); }
+.agent-card.b-running { border-left-color: var(--accent); }
+.agent-card.b-error { border-left-color: var(--danger); }
+.agent-card.b-attention::before { background: var(--warn); }
+.agent-card.b-error::before { background: var(--danger); }
+.agent-card.b-running::before { background: linear-gradient(90deg, transparent, var(--accent), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: hub-scan 1.6s linear infinite; }
+
+.agent-card-top, .agent-card-foot { display: flex; align-items: center; gap: 6px; }
+.agent-card-top .muted.small { font-size: 11px; }
+.agent-card-title { font-size: 13.5px; font-weight: 600; color: var(--text); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+a.agent-card-title { display: flex; align-items: center; gap: 6px; }
+a.agent-card-title span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+a.agent-card-title .plogo { margin-top: 2px; }
+a.agent-card-title .plogo-mark { margin-top: 0; }
+.agent-card-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+
+/* The body slot: a waiting permission, or the memo and/or the last message */
+.agent-card-body { height: 45px; flex: none; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; }
+.agent-card-note { margin: 0; padding: 0 8px; border-block: 5px solid transparent; border-radius: 7px; font-size: 12px; line-height: 1.45; color: var(--text); background: color-mix(in srgb, var(--note) 14%, transparent); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; word-break: break-word; }
+.agent-card-body .agent-card-note { border-block-width: 4px; flex: none; }
+.agent-card-preview { margin: 0; font: var(--hk-text-ui); font-size: 12.5px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 0 0 0 8px; border-left: 2px solid color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.agent-card-preview.user { border-left-color: var(--border); }
+.agent-card-preview .who { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: var(--hk-radius-sm); background: var(--hk-color-accent-subtle); color: var(--hk-color-accent-subtle-fg); font: var(--hk-text-caption); font-size: 10.5px; font-weight: 600; }
+.agent-card-body .agent-card-preview { flex: none; }
+.agent-card-body.both .agent-card-note { -webkit-line-clamp: 1; border-block-width: 3px; }
+.agent-card-body.both .agent-card-preview { -webkit-line-clamp: 1; }
+
+/* A permission waiting on a card */
+.card-permission { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: 12px; }
+.agent-card-body .card-permission { flex-wrap: nowrap; }
+.card-permission-text { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; font-size: 11.5px; }
+.card-permission-actions { display: flex; gap: 4px; }
+.card-permission .button.small { padding: 2px 9px; min-height: 0; font-size: 12px; }
+
+/* Footer: the group picker shows on hover unless it carries information */
+.agent-card-foot { min-height: 22px; }
+.agent-card-foot.hover-only { opacity: 0; transition: opacity 120ms; }
+.agent-card:hover .agent-card-foot.hover-only, .agent-card:has(:focus-visible) .agent-card-foot.hover-only, .agent-card:focus-visible .agent-card-foot.hover-only, .agent-card-foot.hover-only:has(.picker-menu), .agent-card-foot.hover-only:has(.picker.open) { opacity: 1; }
+.agent-card-foot.hover-only .picker-button { background: var(--panel); box-shadow: var(--lift); }
+
+/* 선택 (several cards at once) */
+.pick-box { width: 15px; height: 15px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 35%, transparent); flex: none; }
+.pick-box.on { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 8 3 3 5-6' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/12px no-repeat; box-shadow: none; }
+.agent-card.picked .agent-card-foot.hover-only, .bulk-on .agent-card-foot.hover-only { display: none; }
+
+/* ---- 카드 크기 (toolbar): 중간 is the default; 작게 drops the body, 크게 shows more of it ---------- */
+[data-card-size="small"] .agent-card { padding: 7px 10px 6px; gap: 2px; }
+[data-card-size="small"] .agent-card-body,
+[data-card-size="small"] .agent-card-meta { display: none; }
+[data-card-size="large"] .agent-card { padding: 12px 14px 10px; gap: 6px; }
+[data-card-size="large"] .agent-card-title { font-size: 15px; }
+[data-card-size="large"] .agent-card-body { height: 88px; }
+[data-card-size="large"] .agent-card-body .agent-card-preview { -webkit-line-clamp: 4; font-size: 13.5px; }
+[data-card-size="large"] .agent-card-body.both .agent-card-note { -webkit-line-clamp: 2; }
+[data-card-size="large"] .agent-card-body.both .agent-card-preview { -webkit-line-clamp: 2; }
+
+/* ---- Phones: group chips and 더 보기 (rendered on phones only) ----------------------------------- */
+.group-chips { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -2px 10px; padding: 2px; -webkit-overflow-scrolling: touch; }
+.group-chips::-webkit-scrollbar { display: none; }
+.group-chip { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 6px; block-size: 34px; padding: 0 12px; border-radius: 999px; font-size: 13.5px; color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 80%, transparent); cursor: pointer; }
+.group-chip:active { box-shadow: 0 0 0 1.5px var(--accent); }
+.group-chip .swatch { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--g); flex: none; }
+.group-chip-name { max-inline-size: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.group-chip-wait { min-inline-size: 18px; block-size: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; color: #fff; background: var(--warn); box-sizing: border-box; }
+.more-cards { all: unset; box-sizing: border-box; display: block; inline-size: 100%; min-block-size: 40px; margin-top: 2px; border-radius: 10px; text-align: center; font-size: 13.5px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); cursor: pointer; }
+.more-cards:active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+
+/* ---- Touch screens and narrow windows ---------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .agent-card.b-running::before { animation: none; background: var(--accent); }
+}
+@media (pointer: coarse) {
+  .board-actions, .board:hover .board-actions { opacity: 1; }
+  .agent-card:active { transform: scale(0.99); background: var(--soft); }
+  .agent-card-foot.hover-only { opacity: 1; }
+  .ws-rename { opacity: 0.6; }
+  .box-handle { display: none; }
+}
+@media (max-width: 720px) {
+  .board-actions { opacity: 1; }
+  .board-head { flex-wrap: wrap; }
+  .new-group { flex-direction: column; }
+  .ws-card.worktree { margin-left: 8px; }
+}
+/* Phones: only the page scrolls. A box shows a few cards and "N개 더 보기"; its title row stays on
+   top while you scroll through it; cards are lower at 중간. */
+@media (max-width: 700px) {
+  .board-flow > .board .card-grid.phone-list { max-height: none !important; min-height: 0 !important; overflow: visible; margin: 0; padding: 0; }
+  .board-flow > .board > .board-head,
+  .board-flow > .board > .ws-card-head { position: sticky; top: 0; z-index: 3; margin: -10px -10px 0; padding: 8px 10px; border-radius: 12px 12px 0 0; background: color-mix(in srgb, var(--g, var(--muted)) 7%, var(--bg)); }
+  .board-flow > .board.is-folded > .board-head,
+  .board-flow > .board.is-folded > .ws-card-head { margin-block-end: -6px; border-radius: 12px; }
+  .board .box-handle { display: none; }
+  .fold-btn { inline-size: 32px; block-size: 32px; }
+  .board-name { padding-block: 4px; }
+  [data-card-size="medium"] .agent-card { padding: 8px 11px 7px; gap: 3px; }
+  [data-card-size="medium"] .agent-card-meta { display: none; }
+  [data-card-size="medium"] .agent-card-body { height: 21px; }
+  [data-card-size="medium"] .agent-card-body .agent-card-preview,
+  [data-card-size="medium"] .agent-card-body .agent-card-note { -webkit-line-clamp: 1; }
+  [data-card-size="medium"] .agent-card-body.both .agent-card-note { display: none; }
+}

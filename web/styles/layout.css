@@ -1,4 +1,4 @@
-/* Split layout, resizable boxes, files panel, overrides of the design system. */
+/* Split layout, files panel, overrides of the design system. Resizable boxes: boards.css. */
 
 /* split layout */
 .panes-root { flex: 1; min-height: 0; display: flex; }
@@ -35,30 +35,7 @@ body.resizing-row { cursor: row-resize; user-select: none; }
 .page .cards .card-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
 .page .cards .card-count { font-size: 12px; font-weight: 700; }
 .page .cards .card .dot { width: 6px; height: 6px; }
-/* resizable boxes on a snapping grid, packed top-left */
-.board-flow { grid-auto-flow: row dense; align-items: start; }
-.board.resizable { position: relative; }
-.box-handle { position: absolute; z-index: 6; }
-.box-handle.h-n, .box-handle.h-s { left: 14px; right: 14px; height: 8px; cursor: ns-resize; }
-.box-handle.h-n { top: -4px; }
-.box-handle.h-s { bottom: -4px; }
-.box-handle.h-e, .box-handle.h-w { top: 14px; bottom: 14px; width: 8px; cursor: ew-resize; }
-.box-handle.h-e { right: -4px; }
-.box-handle.h-w { left: -4px; }
-.box-handle.h-ne, .box-handle.h-nw, .box-handle.h-se, .box-handle.h-sw { width: 14px; height: 14px; }
-.box-handle.h-ne { top: -5px; right: -5px; cursor: nesw-resize; }
-.box-handle.h-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
-.box-handle.h-nw { top: -5px; left: -5px; cursor: nwse-resize; }
-.box-handle.h-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
-.box-handle.h-se::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 7px; height: 7px; border-right: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 0 0 3px 0; opacity: 0; transition: opacity .12s; }
-.board.resizable:hover > .box-handle.h-se::after { opacity: 1; }
-.box-handle:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 4px; }
 body.box-resizing { user-select: none; }
-body.box-resizing .board.resizable { transition: none; }
-.box-size-hint { position: absolute; right: 10px; bottom: 10px; z-index: 7; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: #fff; background: var(--accent); pointer-events: none; }
-@media (pointer: coarse) {
-  .box-handle { display: none; }
-}
 /* the dock lives in the agent list column, at its bottom-right; never over the chat panes */
 .app-shell .hk-main { position: relative; }
 /* light theme: controls that sit on the page background need their own edge */
@@ -72,11 +49,11 @@ body.box-resizing .board.resizable { transition: none; }
 :root[data-theme="light"] :is(.toolbar, .bulk-bar) :is(input, select):focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) :is(.toolbar, .bulk-bar) :is(input, select),
-  :root:not([data-theme="dark"]) .toolbar .button:not(.primary) {
-    background-color: var(--panel);
-    border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
-    box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
-  }
+    :root:not([data-theme="dark"]) .toolbar .button:not(.primary) {
+      background-color: var(--panel);
+      border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+      box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
+    }
   :root:not([data-theme="dark"]) :is(.toolbar, .bulk-bar) :is(input, select):hover { border-color: color-mix(in srgb, var(--text) 28%, transparent); }
   :root:not([data-theme="dark"]) :is(.toolbar, .bulk-bar) :is(input, select):focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 }
@@ -113,18 +90,6 @@ body.box-resizing .board.resizable { transition: none; }
 .timeline .queued { max-height: none; overflow: visible; padding: 6px 0 4px; margin-top: 6px; }
 .queued-row { width: 100%; }
 .queued-row .bubble { max-width: min(80%, 680px); white-space: pre-wrap; word-break: break-word; }
-/* sidebar mini meter */
-.agent-card-note { padding-block: 0; border-block: 5px solid transparent; }
-/* every card the same height: one-line title, fixed body slot, footer row always reserved */
-.agent-card a.agent-card-title span { -webkit-line-clamp: 1; }
-.agent-card-body { height: 45px; flex: none; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 3px; }
-.agent-card-body .agent-card-note { border-block-width: 4px; flex: none; }
-.agent-card-body .agent-card-preview { -webkit-line-clamp: 2; flex: none; }
-.agent-card-body.both .agent-card-note { -webkit-line-clamp: 1; border-block-width: 3px; }
-.agent-card-body.both .agent-card-preview { -webkit-line-clamp: 1; }
-.agent-card-body .card-permission { flex-wrap: nowrap; }
-.agent-card-foot { min-height: 22px; }
-.agent-card-foot.hover-only { position: static; }
 /* files / terminal as a pane of their own */
 .tool-pane { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .tool-pane .tool-head { flex-wrap: nowrap; align-items: center; gap: 8px; }
@@ -149,9 +114,6 @@ dialog.overlay:not(.image-zoom) { padding: 12vh 0 0; }
 /* favorite agents: one-line list in the middle, the controller's chat on the right */
 .app-shell[data-route="favorites"] .hk-main__body { padding: 0; overflow: hidden; }
 .page-header .page-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; align-self: center; }
-.page-actions .new-group { margin: 0; }
-.board.is-hidden { opacity: 0.6; }
-.board-actions .icon.on { color: var(--accent); }
 .agent-info .agent-id code { font-size: 11px; word-break: break-all; white-space: normal; }
 .hub-result { align-self: stretch; margin: 2px 0; font-size: 12px; color: var(--muted); }
 .hub-result summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: var(--soft); }
@@ -184,7 +146,9 @@ dialog.overlay:not(.image-zoom) { padding: 12vh 0 0; }
 
 .composer-mic.on { color: #fff; background: var(--danger); animation: mic-pulse 1.2s ease-in-out infinite; }
 @keyframes mic-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger) 25%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .composer-mic.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .composer-mic.on { animation: none; }
+}
 
 .host-providers { margin-top: 2px; }
 .label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -198,8 +162,8 @@ html[data-keyboard] .app-shell[data-route="agent"] .agent-page .composer { paddi
    !important: every input style (composer, records, settings) sets its own size. */
 @media (pointer: coarse) {
   /* hkaiservice 0.5 stops the page rubber-banding (overscroll-behavior: none). On iPhone that left the
-     page stuck pushed up after the keyboard closed, with an empty band under the message box. */
-  html { touch-action: manipulation; overscroll-behavior: auto; }
+       page stuck pushed up after the keyboard closed, with an empty band under the message box. */
+    html { touch-action: manipulation; overscroll-behavior: auto; }
   input, select, textarea { font-size: max(16px, calc(16px / var(--ui-scale, 1))) !important; }
 }
 
@@ -211,6 +175,3 @@ html[data-keyboard] .app-shell[data-route="agent"] .agent-page .composer { paddi
   .agent-head > .pane-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
 }
 .agent-page { container: agent-head / inline-size; }
-/* Workspace columns: one-line titles, so every column's cards start at the same height. */
-.ws-card .ws-card-title strong, .ws-card .ws-card-title .ws-title { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-card .ws-card-title { flex-wrap: nowrap; }

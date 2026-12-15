@@ -21,6 +21,7 @@ import "./styles/records.css";
 import "./styles/usage.css";
 import "./styles/terminal.css";
 import "./styles/automation.css";
+import "./styles/boards.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

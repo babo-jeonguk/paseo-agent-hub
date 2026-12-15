@@ -178,7 +178,6 @@ export function AgentCard({
   context,
   boards,
   inheritedGroup,
-  compact,
   workspaceTag,
 }: {
   agent: Agent;
@@ -190,7 +189,6 @@ export function AgentCard({
   context?: string | null;
   boards: Boards;
   inheritedGroup?: string | null;
-  compact?: boolean;
   /** Small workspace label in the footer, next to the host. */
   workspaceTag?: string | null;
 }) {
@@ -208,7 +206,7 @@ export function AgentCard({
   return (
     <div
       data-agent={key}
-      className={`agent-card b-${bucketOf(agent)} ${compact ? "compact" : ""} ${selected ? "selected" : ""} ${picked ? "picked" : ""}`}
+      className={`agent-card b-${bucketOf(agent)} ${selected ? "selected" : ""} ${picked ? "picked" : ""}`}
       role="link"
       tabIndex={0}
       onMouseEnter={() => prefetchTimeline(agent.hostId, agent.id)}
