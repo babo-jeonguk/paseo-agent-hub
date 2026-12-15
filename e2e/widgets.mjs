@@ -1,0 +1,85 @@
+import { B, agents, assert, box, browser, check, storageState } from "./lib.mjs";
+
+/** The widgets in the corner (usage, favorites, 확인) and where they sit. Runs once per window size (desktop, desktop dark, phone) on the shared page `p`. */
+export default async function ({ p, w, h, label, dark }) {
+  if (agents.length) {
+    if (w > 900 && !dark) await check(`${label}: usage widget rows tell when each limit resets`, async () => {
+      // Fake limits for the widget: one account, a 5h and a weekly window.
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      const soon = new Date(Date.now() + 3 * 3_600_000 + 5 * 60_000).toISOString();
+      const later = new Date(Date.now() + 5 * 86_400_000).toISOString();
+      await v.route("**/api/usage", (r) => r.fulfill({ json: { hosts: [{ hostId: "x", label: "집", providers: [{ providerId: "claude", displayName: "Claude (me@example.com)", status: "ok", planLabel: "Pro", windows: [{ id: "s", label: "Session", usedPct: 94, resetsAt: soon }, { id: "w", label: "Weekly", usedPct: 40, resetsAt: later }], balances: [], details: [] }] }] } }));
+      await v.goto(B + "/"); await v.waitForSelector(".app-shell");
+      await v.evaluate(() => localStorage.setItem("agent-hub:usage-widget", JSON.stringify({ collapsed: false })));
+      await v.reload();
+      await v.waitForFunction(() => [...document.querySelectorAll(".uwd-row")].some((r) => /Session/.test(r.getAttribute("title") || "")), null, { timeout: 15_000 });
+      const row = await v.locator(".uwd-row", { has: v.locator("[title*='Session']") }).first().getAttribute("title").catch(() => null)
+        ?? await v.evaluate(() => [...document.querySelectorAll(".uwd-row")].map((r) => r.getAttribute("title")).find((t) => /Session/.test(t || "")));
+      assert(/Session 94% · 3시간 5분 뒤 \((오늘|내일) .*\)/.test(row) && /Weekly 40% · 5일 뒤 \(/.test(row), `row tooltip: ${row}`);
+      const cell = await v.evaluate(() => [...document.querySelectorAll(".uwd-row .uwd-cell")].map((c) => c.getAttribute("title")).find((t) => /Session/.test(t || "")));
+      assert(/Session 94% · 3시간/.test(cell || ""), `cell tooltip: ${cell}`);
+      await v.close();
+    });
+  }
+  if (agents.length) {
+    await check(`${label}: bottom-right widgets sit flush in the corner`, async () => {
+      await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("agent-hub:float-")) localStorage.removeItem(k); });
+      await p.goto(B + "/#/");
+      await p.waitForSelector(".agent-card");
+      await p.waitForTimeout(800);
+      const main = await box(p, ".hk-main");
+      const gaps = await p.evaluate(() => [...document.querySelectorAll(".dock-area > .dock")].map((e) => { const r = e.getBoundingClientRect(); const m = e.closest(".hk-main").getBoundingClientRect(); return [Math.round(m.right - r.right), Math.round(m.bottom - r.bottom), Math.round(r.width)]; }));
+      assert(gaps.length >= 2, `widgets: ${JSON.stringify(gaps)}`);
+      const minBottom = Math.min(...gaps.map((g) => g[1]));
+      assert(minBottom >= 8 && minBottom <= 16, `bottom gap ${minBottom} (main ${main?.height})`);
+      assert(gaps.every((g) => g[2] >= 50), `a widget was squeezed: ${JSON.stringify(gaps)}`);
+    });
+  }
+  if (agents.length) {
+    await check(`${label}: a widget drags, 정렬 puts it back`, async () => {
+      const head = p.locator(".dock.favorites .dock-head");
+      const r = await head.boundingBox();
+      await p.mouse.move(r.x + 20, r.y + 8);
+      await p.mouse.down();
+      await p.mouse.move(r.x - 120, r.y - 200, { steps: 6 });
+      await p.mouse.up();
+      assert(await p.locator(".dock.favorites.floating").count(), "did not float");
+      await p.locator(".arrange-chip").click();
+      await p.waitForTimeout(300);
+      assert(!(await p.locator(".dock.floating").count()), "정렬 did not put it back");
+    });
+  }
+  if (agents.length) {
+    await check(`${label}: opening a chat shows the reply, widgets stay in the list corner`, async () => {
+      await p.locator(".agent-card").first().click();
+      await p.waitForSelector(".msg.assistant", { timeout: 15_000 });
+      if (w > 900) {
+        await p.waitForTimeout(500);
+        // Default (목록 쪽): the widgets stay in the list's bottom corner with a pane open.
+        const bottoms = await p.evaluate(() => [...document.querySelectorAll(".hk-main > .dock-area > .dock")].map((e) => Math.round(e.closest(".hk-main").getBoundingClientRect().bottom - e.getBoundingClientRect().bottom)));
+        assert(bottoms.length && Math.min(...bottoms) <= 16, `widgets left the list corner: ${bottoms}`);
+      }
+    });
+  }
+  if (agents.length) {
+    if (w > 900) await check(`${label}: widgets turn off, and sit on the chat side above the message box when chosen`, async () => {
+      const setW = (v) => p.evaluate((v) => { const pr = JSON.parse(localStorage.getItem("agent-hub:prefs") || "{}"); pr.widgets = v; localStorage.setItem("agent-hub:prefs", JSON.stringify(pr)); }, v);
+      await setW({ show: false });
+      await p.goto(B + "/#/"); await p.reload(); await p.waitForSelector(".agent-card"); await p.waitForTimeout(600);
+      assert(!(await p.locator(".dock-area").count()), "widgets still shown when off");
+      await setW({ show: true, side: "chat" });
+      await p.reload(); await p.waitForSelector(".agent-card");
+      await p.locator(".agent-card").first().click();
+      await p.waitForSelector(".pane .composer");
+      await p.waitForTimeout(800);
+      const area = await p.locator(".dock-area.dock-area--chat").boundingBox();
+      const composer = await p.locator(".pane .composer").last().boundingBox();
+      const pane = await p.locator(".panes").boundingBox();
+      assert(area && composer && pane, "chat-side widgets missing");
+      assert(area.y + area.height <= composer.y + 2, `widgets cover the message box (${area.y + area.height} > ${composer.y})`);
+      assert(area.x >= pane.x - 2, "widgets are not on the chat side");
+      if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/widgets-chat-${label.replace(/\s/g, "-")}.png` });
+      await setW({ show: true, side: "list" });
+    });
+  }
+}

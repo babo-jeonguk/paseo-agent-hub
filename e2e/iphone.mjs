@@ -1,0 +1,125 @@
+import { devices, webkit } from "playwright-core";
+import { B, LONG_QUESTION, agents, assert, check, injectGroups, injectQuestion, questionFit, storageState } from "./lib.mjs";
+
+// iPhone in WebKit, the engine Safari uses. Skipped where WebKit cannot start (missing system libraries:
+// `npx playwright install-deps webkit`). Chromium's iPhone emulation missed the zoom and height bugs.
+let wk = null;
+try { wk = await webkit.launch(); } catch (e) { console.log(`  (WebKit not available: iPhone checks skipped: ${String(e.message).split("\n")[0]})`); }
+if (wk) {
+  console.log("iPhone (WebKit)");
+  for (const [name, dev] of [["iPhone 15 Pro", devices["iPhone 15 Pro"]], ["iPhone SE", devices["iPhone SE"]]]) {
+    const { defaultBrowserType, ...d } = dev;
+    for (const scale of [1, 0.9, 1.1]) {
+      const ctx = await wk.newContext({ storageState,  ...d, locale: "ko-KR" });
+      const v = await ctx.newPage();
+      const errs = [];
+      // WebKit reports a request cut off by moving to the next page as "… due to access control checks";
+      // that is the test navigating, not the app failing.
+      v.on("pageerror", (e) => /due to access control checks/.test(e.message) || errs.push(e.message));
+      await v.goto(B + "/"); await v.waitForSelector(".app-shell");
+      await v.evaluate((s) => { const k = "agent-hub:prefs"; const p = JSON.parse(localStorage.getItem(k) || "{}"); p.scale = s; localStorage.setItem(k, JSON.stringify(p)); }, scale);
+      await v.reload(); await v.waitForSelector(".app-shell");
+      const routes = ["#/", "#/favorites", "#/notes", "#/usage", "#/settings", ...(agents.length ? [`#/agent/${agents[0].hostId}/${agents[0].agentId}`] : [])];
+      await check(`${name} 글자 ${scale}: every page is one screen tall, no sideways scroll, fields ≥16px`, async () => {
+        for (const r of routes) {
+          await v.goto(B + "/" + r); await v.waitForTimeout(900);
+          const m = await v.evaluate(() => {
+            const z = parseFloat(document.documentElement.style.zoom) || 1;
+            const shell = document.querySelector(".app-shell")?.getBoundingClientRect();
+            const small = [...document.querySelectorAll("input:not([type=radio]):not([type=checkbox]):not([type=range]),textarea,select")]
+              .filter((e) => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) * z < 15.5).length;
+            return { z, vh: innerHeight, shellBottom: shell ? Math.round(shell.bottom) : null, pageScroll: document.scrollingElement.scrollHeight > innerHeight + 2 && getComputedStyle(document.documentElement).overflow !== "hidden" ? document.scrollingElement.scrollHeight : 0, hscroll: document.documentElement.scrollWidth > innerWidth + 1, small };
+          });
+          // Rects are on screen (zoom applied), as on a real iPhone: the app must end at the screen's bottom edge.
+          assert(m.shellBottom !== null && Math.abs(m.shellBottom - m.vh) <= 2, `${r}: app ends at ${m.shellBottom}px of ${m.vh}px (zoom ${m.z})`);
+          assert(!m.hscroll, `${r}: scrolls sideways`);
+          assert(m.small === 0, `${r}: ${m.small} fields under 16px (iOS zooms into them)`);
+        }
+        assert(!errs.length, `page errors: ${errs.join(" | ")}`);
+      });
+      if (agents.length && scale === 1) await check(`${name}: a long question keeps 답하기 and the message box on screen`, async () => {
+        const qc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const q = await qc.newPage();
+        await q.addInitScript(injectQuestion, { q: LONG_QUESTION, id: agents[0].agentId });
+        await q.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await q.waitForSelector(".permission.question", { timeout: 15_000 }); await q.waitForTimeout(400);
+        const m = await questionFit(q);
+        assert(m && m.btn && m.btn <= m.vh && m.composer && m.composer <= m.vh + 1, JSON.stringify(m));
+        await qc.close();
+      });
+      if (agents.length && scale === 1) await check(`${name}: a question push link opens the question with the first choice focused`, async () => {
+        const qc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const q = await qc.newPage();
+        await q.addInitScript(injectQuestion, { q: LONG_QUESTION, id: agents[0].agentId });
+        await q.goto(B + `/#/?open=${agents[0].hostId}/${agents[0].agentId}&ask=${LONG_QUESTION.id}`);
+        await q.waitForSelector(".permission.question.asked", { timeout: 15_000 });
+        const f = await q.evaluate(() => ({ hash: location.hash, focused: document.activeElement?.classList.contains("question-option") ?? false, top: Math.round(document.querySelector(".permission.question").getBoundingClientRect().top), vh: innerHeight }));
+        assert(f.hash.startsWith("#/agent/") && f.focused && f.top >= 0 && f.top < f.vh, JSON.stringify(f));
+        await qc.close();
+      });
+      if (agents.length && scale === 1) await check(`${name}: typing 한글 grows the message box without it collapsing in between, and it shrinks back when emptied`, async () => {
+        await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".composer textarea"); await v.waitForTimeout(300);
+        const ta = v.locator(".composer textarea");
+        const start = await ta.evaluate((t) => Math.round(t.getBoundingClientRect().height));
+        await ta.evaluate((t) => { window.__heights = []; new MutationObserver(() => window.__heights.push(t.style.height)).observe(t, { attributes: true, attributeFilter: ["style"] }); });
+        await ta.focus();
+        for (const line of ["안녕하세요 한글을 쓰고 있어요", "둘째 줄입니다", "셋째 줄", "넷째"]) { await v.keyboard.type(line, { delay: 5 }); await v.keyboard.press("Enter"); }
+        const r = await ta.evaluate((t) => ({ heights: window.__heights, now: Math.round(t.getBoundingClientRect().height), scroll: t.scrollHeight > t.clientHeight + 1 }));
+        const px = r.heights.map((x) => parseFloat(x));
+        assert(!r.heights.includes("auto") && !r.heights.includes(""), `never reset in between: ${r.heights.join(",")}`);
+        assert(px.every((x, i) => i === 0 || x >= px[i - 1]), `only grows while typing: ${r.heights.join(",")}`);
+        assert(r.now > start + 40 && (!r.scroll || r.now >= 159), `grew to fit (scrolls only at the 160px cap): ${start} → ${r.now}`);
+        await ta.fill(""); await v.waitForTimeout(100);
+        const after = await ta.evaluate((t) => Math.round(t.getBoundingClientRect().height));
+        assert(Math.abs(after - start) <= 1, `back to ${start}: ${after}`);
+      });
+      if (agents.length && scale === 1) await check(`${name}: groups scroll as one page: chips jump to a group, boxes fold, a few cards then "더 보기", nothing scrolls inside a box`, async () => {
+        const gc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const g = await gc.newPage();
+        await g.addInitScript(injectGroups);
+        await g.goto(B + "/#/"); await g.waitForSelector(".group-chips .group-chip", { timeout: 15_000 }); await g.waitForTimeout(400);
+        const inner = await g.evaluate(() => [...document.querySelectorAll(".board, .board *")].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2).length);
+        assert(inner === 0, `${inner} boxes scroll inside`);
+        const box = g.locator('[data-box="g:e2e-g3"]');
+        // 4 cards each: 3 show, the 4th behind "1개 더 보기".
+        const shown = await box.locator(".agent-card").count();
+        assert(shown === 3 && /1개 더 보기/.test(await box.locator(".more-cards").innerText()), `리서치 shows ${shown}`);
+        await box.locator(".more-cards").click(); assert((await box.locator(".agent-card").count()) === 4, "더 보기 shows all");
+        assert((await g.locator('[data-box="g:e2e-g2"] .agent-card').count()) === 3, "3 cards, also when one behind 더 보기 waits for you");
+        await g.locator('[data-box="g:e2e-g1"] .fold-btn').click();
+        assert((await g.locator('[data-box="g:e2e-g1"] .agent-card').count()) === 0, "folded");
+        await g.reload(); await g.waitForSelector(".group-chips .group-chip");
+        assert((await g.locator('[data-box="g:e2e-g1"] .agent-card').count()) === 0, "still folded after a reload");
+        await g.locator(".group-chip", { hasText: "운영" }).click(); await g.waitForTimeout(700);
+        const top = await g.evaluate(() => { const r = document.querySelector('[data-box="g:e2e-g1"]').getBoundingClientRect(); return { top: Math.round(r.top), cards: document.querySelectorAll('[data-box="g:e2e-g1"] .agent-card').length }; });
+        assert(top.cards > 0 && top.top >= 0 && top.top < 200, `chip unfolds and scrolls to the group: ${JSON.stringify(top)}`);
+        await g.evaluate(() => document.querySelector(".hk-main__body").scrollBy(0, 200)); await g.waitForTimeout(200);
+        // The box that runs past the top of the scrolled area keeps its title row there.
+        const head = await g.evaluate(() => { const main = document.querySelector(".hk-main__body").getBoundingClientRect(); const b = [...document.querySelectorAll(".board")].find((x) => { const r = x.getBoundingClientRect(); return r.top < main.top - 20 && r.bottom > main.top + 150; }); if (!b) return null; const h = b.querySelector(".board-head, .ws-card-head").getBoundingClientRect(); return Math.round(h.top - main.top); });
+        assert(head !== null && Math.abs(head) <= 2, `the group's title row stays on top while scrolling: ${head}`);
+        if (process.env.E2E_SHOTS) await g.screenshot({ path: `${process.env.E2E_SHOTS}/groups-${name.replace(/\s/g, "-")}.png` });
+        await g.evaluate(() => localStorage.removeItem("agent-hub:folded-boxes"));
+        await gc.close();
+      });
+      if (agents.length && scale === 1) await check(`${name}: the message box is on screen and above an open keyboard`, async () => {
+        await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".composer textarea"); await v.waitForTimeout(500);
+        const vh = await v.evaluate(() => innerHeight);
+        const before = await v.locator(".composer").boundingBox();
+        assert(before && before.y + before.height <= vh + 1 && before.y > vh * 0.5, `composer at ${JSON.stringify(before)} of ${vh}`);
+        const kb = await v.evaluate(async () => {
+          Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => innerHeight - 300 });
+          visualViewport.dispatchEvent(new Event("resize")); await new Promise((r) => setTimeout(r, 120));
+          const c = document.querySelector(".composer").getBoundingClientRect();
+          return { on: document.documentElement.dataset.keyboard ?? null, bottom: Math.round(c.bottom), visible: Math.round(visualViewport.height) };
+        });
+        assert(kb.on === "1" && Math.abs(kb.bottom - kb.visible) <= 2, `keyboard: ${JSON.stringify(kb)}`);
+        if (process.env.E2E_SHOTS) await v.screenshot({ path: `${process.env.E2E_SHOTS}/webkit-${name.replace(/\s/g, "-")}-keyboard.png` });
+      });
+      if (process.env.E2E_SHOTS && agents.length) {
+        await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForTimeout(1200);
+        await v.screenshot({ path: `${process.env.E2E_SHOTS}/webkit-${name.replace(/\s/g, "-")}-${scale}.png` });
+      }
+      await ctx.close();
+    }
+  }
+  await wk.close();
+}

@@ -1,0 +1,199 @@
+import { B, LONG_QUESTION, agents, api, assert, browser, check, injectQuestion, questionFit, sleep, storageState } from "./lib.mjs";
+
+/** The conversation: questions, panes, the message box, subagents, terminals, voice, reload. Runs once per window size (desktop, desktop dark, phone) on the shared page `p`. */
+export default async function ({ p, w, h, label, dark }) {
+  if (agents.length) {
+    if (agents.length > 1) await check(`${label}: a long question keeps 답하기 and the message box on screen, and scrolls inside`, async () => {
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h }, colorScheme: dark ? "dark" : "light" });
+      await v.addInitScript(injectQuestion, { q: LONG_QUESTION, id: agents[0].agentId });
+      const open = agents.slice(0, 2).map((a) => `${encodeURIComponent(a.hostId)}/${encodeURIComponent(a.agentId)}`).join(",");
+      for (const r of w > 900 ? [`#/?open=${open}`, `#/agent/${agents[0].hostId}/${agents[0].agentId}`] : [`#/agent/${agents[0].hostId}/${agents[0].agentId}`]) {
+        await v.goto(B + "/" + r); await v.waitForSelector(".permission.question", { timeout: 15_000 }); await v.waitForTimeout(400);
+        const m = await questionFit(v);
+        assert(m && m.btn && m.btn <= Math.min(m.pane, m.vh) && m.composer && m.composer <= Math.min(m.pane, m.vh) + 1 && m.scrolls, `${r}: ${JSON.stringify(m)}`);
+      }
+      assert((await v.locator(".card-permission-text").first().innerText().catch(() => "질문:")).startsWith("질문:"), "card says what it asks");
+      await v.close();
+    });
+  }
+  if (agents.length) {
+    if (w > 900 && agents.length > 1) await check(`${label}: a pane's ✕ is at the top right of its title row, also in narrow side-by-side panes`, async () => {
+      const open = agents.slice(0, 2).map((a) => `${encodeURIComponent(a.hostId)}/${encodeURIComponent(a.agentId)}`).join(",");
+      await p.goto(B + `/#/?open=${open}`); await p.waitForTimeout(1500);
+      const heads = await p.evaluate(() => [...document.querySelectorAll(".agent-page.pane .agent-head")].map((h) => {
+        const hb = h.getBoundingClientRect(), c = h.querySelector(".pane-close")?.getBoundingClientRect(), t = h.querySelector(".agent-head-main").getBoundingClientRect();
+        const others = [...h.querySelectorAll(".pane-actions > *")].map((e) => e.getBoundingClientRect().right);
+        return c ? { right: Math.round(hb.right - c.right), dy: Math.round(c.top - t.top), rightmost: others.every((r) => r <= c.right + 1) } : null;
+      }));
+      assert(heads.length === 2 && heads.every((x) => x && x.right <= 16 && Math.abs(x.dy) <= 8 && x.rightmost), `✕ placement: ${JSON.stringify(heads)}`);
+    });
+  }
+  if (agents.length) {
+    if (w > 900 && !dark) await check(`${label}: focusing the message box loads the agent on its host once`, async () => {
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      let calls = 0;
+      await v.route("**/agents/*/warm", (r) => { calls += 1; return r.fulfill({ json: { started: true } }); });
+      await v.goto(B + "/"); await v.waitForSelector(".app-shell");
+      await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`);
+      const box = v.locator(".composer textarea");
+      await box.waitFor();
+      await box.focus(); await v.waitForTimeout(300);
+      assert(calls === 1, `warm on focus: ${calls}`);
+      await box.blur(); await box.focus(); await v.waitForTimeout(300);
+      assert(calls === 1, `not again right away: ${calls}`);
+      await v.close();
+    });
+  }
+  if (agents.length) {
+    if (!dark) await check(`${label}: subagents show beside 자동 허용 and open their conversation`, async () => {
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      const sub = { id: "s1", parentSubagentId: null, provider: "claude", title: "코드 훑어보기", description: null, subtitle: null, status: "running", createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+      let none = false;
+      await v.route("**/subagents", (r) => r.fulfill({ json: { subagents: none ? [] : [sub] } }));
+      await v.route("**/subagents/s1/timeline*", (r) => r.fulfill({ json: { entries: [{ seq: 1, timestamp: new Date().toISOString(), item: { type: "user_message", text: "파일 세 개를 읽어라" } }, { seq: 2, timestamp: new Date().toISOString(), item: { type: "assistant_message", text: "세 파일을 읽었습니다" } }], hasOlder: false, error: null } }));
+      await v.goto(B + "/"); await v.waitForSelector(".app-shell");
+      await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`);
+      const chip = v.locator(".subagents-chip");
+      await chip.waitFor({ timeout: 15_000 });
+      assert((await chip.getAttribute("aria-label")).includes("1개"), "chip counts subagents");
+      await chip.click();
+      await v.locator(".subagent-item", { hasText: "코드 훑어보기" }).click();
+      await v.waitForSelector("text=세 파일을 읽었습니다");
+      assert(await v.locator(".subagents-panel").isVisible(), "conversation inside the panel");
+      const box = await v.locator(".subagents-panel").boundingBox();
+      assert(box.x >= 0 && box.x + box.width <= w + 1, `panel fits the screen: ${JSON.stringify(box)}`);
+      await v.close();
+      // An agent without subagents has no chip.
+      const q = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      await q.route("**/subagents", (r) => r.fulfill({ json: { subagents: [] } }));
+      await q.goto(B + "/"); await q.waitForSelector(".app-shell");
+      await q.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await q.waitForSelector(".pane-actions, .agent-head");
+      await q.waitForTimeout(800);
+      assert((await q.locator(".subagents-chip").count()) === 0, "no chip without subagents");
+      await q.close();
+    });
+  }
+  if (agents.length) {
+    await check(`${label}: 지시 모음 puts a saved prompt into the message box`, async () => {
+      await p.goto(B + "/#/");
+      await p.waitForSelector(".agent-card");
+      await p.locator(".agent-card").first().click();
+      await p.waitForSelector(".composer textarea, textarea[placeholder='메시지']");
+      await p.locator(".snippet-picker > button").first().click();
+      await p.locator(".snippet-list button").first().click();
+      const v = await p.locator("textarea[placeholder='메시지']").first().inputValue();
+      assert(v.includes("테스트를 돌리고"), `box has: ${v}`);
+      await p.locator("textarea[placeholder='메시지']").first().fill("");
+    });
+  }
+  if (agents.length) {
+    if (w > 900) await check(`${label}: closing a terminal asks, 화면만 닫기 keeps it, 터미널도 끄기 stops it`, async () => {
+      await p.goto(B + "/#/");
+      await p.waitForSelector(".agent-card");
+      const opened = await p.locator(".agent-card").first().getAttribute("data-agent");
+      const st = await api("GET", "/api/state");
+      const ag = st.agents.find((x) => `${x.hostId}:${x.id}` === opened);
+      const wsPath = `/api/hosts/${ag.hostId}/workspaces/${ag.workspaceId}/terminals`;
+      for (const t of await api("GET", wsPath)) await api("DELETE", `/api/hosts/${ag.hostId}/terminals/${t.id}`);
+      await p.locator(".agent-card").first().click();
+      await p.waitForSelector(".msg.assistant");
+      await p.locator(".pane a[aria-label='터미널']").first().click();
+      await p.locator(".terminal-tabs >> text=+ 새 터미널").click();
+      await p.waitForSelector(".xterm", { timeout: 10_000 });
+      let made = [];
+      for (let i = 0; i < 20 && made.length !== 1; i++) {
+        made = await api("GET", wsPath);
+        if (made.length !== 1) await sleep(500);
+      }
+      assert(made.length === 1, `terminal not created (${made.length}; panel: ${(await p.locator(".terminal-panel").innerText()).slice(0, 80)})`);
+      // × on the terminal pane asks; 화면만 닫기 leaves it running.
+      await p.locator(".tool-pane .tool-head a[aria-label='닫기']").click();
+      await p.waitForSelector(".term-close-dialog");
+      if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/term-close-${label.replace(/\s/g, "-")}.png` });
+      await p.locator(".term-close-dialog button:text-is('화면만 닫기')").click();
+      await p.waitForTimeout(600);
+      assert(!(await p.locator(".tool-pane").count()), "pane still open");
+      assert((await api("GET", wsPath)).length === 1, "terminal should still run");
+      assert((await p.locator(".term-count").first().innerText()) === "1", "count badge missing");
+      // Open again: the same terminal is there; close and stop it.
+      await p.locator(".pane a[aria-label='터미널']").first().click();
+      await p.waitForSelector(".terminal-tabs .chip.active");
+      await p.locator(".tool-pane .tool-head a[aria-label='닫기']").click();
+      await p.locator(".term-close-dialog button:text-is('터미널도 끄기')").click();
+      await p.waitForTimeout(1500);
+      assert((await api("GET", wsPath)).length === 0, "terminal not stopped");
+      assert(!(await p.locator(".term-count").count()), "count badge should be gone");
+    });
+  }
+  if (agents.length) {
+    if (w > 900) await check(`${label}: a waiting message is edited with Enter`, async () => {
+      const { hostId, agentId } = agents[1];
+      await api("POST", `/api/hosts/${hostId}/agents/${agentId}/send`, { text: "셸에서 sleep 25 를 실행하고 끝나면 '끝' 이라고만 답해" });
+      for (let i = 0; i < 30 && (await api("GET", "/api/state")).agents.find((a) => a.id === agentId)?.status !== "running"; i++) await sleep(500);
+      await api("POST", `/api/hosts/${hostId}/agents/${agentId}/send`, { text: "대기 중인 메시지", behavior: "queue", oneByOne: true });
+      await p.goto(B + `/#/agent/${hostId}/${agentId}`);
+      await p.waitForSelector(".queued-msg", { timeout: 10_000 });
+      await p.locator(".queued-msg button:text-is('수정')").first().click();
+      const box = p.locator(".queued-msg.editing textarea");
+      await box.fill("엔터로 고친 메시지");
+      await box.press("Enter");
+      await p.waitForTimeout(800);
+      assert(!(await p.locator(".queued-msg.editing").count()), "Enter did not save");
+      assert((await p.locator(".queued-msg").first().innerText()).includes("엔터로 고친 메시지"), "text not changed");
+      await api("POST", `/api/hosts/${hostId}/agents/${agentId}/stop`, {}).catch(() => {});
+    });
+  }
+  if (agents.length) {
+    if (w > 900 && !dark) await check(`${label}: 말하기 puts speech into the box, 읽기 reads a reply`, async () => {
+      // No microphone or speakers here: a fake recogniser says one sentence; a fake speaker records.
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      v.errs = []; v.on("pageerror", (e) => v.errs.push(e.message)); v.on("console", (m) => m.type() === "error" && v.errs.push(m.text()));
+      await v.addInitScript(() => {
+        window.__spoken = [];
+        class FakeRec { start() { setTimeout(() => { this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript: "테스트 돌려줘" }], { isFinal: true })] }); setTimeout(() => this.onend?.(), 50); }, 100); } stop() { this.onend?.(); } abort() {} }
+        window.webkitSpeechRecognition = FakeRec;
+        window.SpeechRecognition = FakeRec;
+        // The mic prompt: allowed unless the test says it was refused.
+        navigator.mediaDevices.getUserMedia = async () => { if (window.__deny) throw new DOMException("denied", "NotAllowedError"); return { getTracks: () => [] }; };
+        window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+        Object.defineProperty(window, "speechSynthesis", { value: { speak: (u) => { window.__spoken.push(u.text); setTimeout(() => u.onend?.(), 10); }, cancel() {}, getVoices: () => [] } });
+      });
+      await v.goto(B + "/");
+      await v.waitForSelector(".app-shell", { timeout: 10_000 }).catch(async () => { throw new Error(`no shell after login: ${(await v.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 200)} | ${v.errs.join(" | ").slice(0, 300)}`); });
+      await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`);
+      await v.waitForSelector(".msg.assistant", { timeout: 15_000 }).catch(async (e) => { throw new Error(`no reply on screen: ${(await v.locator(".agent-page").innerText()).replace(/\s+/g, " ").slice(0, 300)}`); });
+      await v.locator(".composer-mic").click();
+      await v.waitForTimeout(500);
+      const boxText = await v.locator("textarea[placeholder='메시지'], textarea[placeholder='말씀하세요…']").first().inputValue();
+      assert(boxText.includes("테스트 돌려줘"), `box: "${boxText}" mic=${await v.locator(".composer-mic").count()} err=${await v.locator(".composer .error").allInnerTexts()} pageerrors=${v.errs?.join("|")}`);
+      // Refused in the browser: a clear message instead of nothing.
+      await v.locator("textarea[placeholder='메시지']").first().fill("");
+      await v.evaluate(() => (window.__deny = true));
+      await v.locator(".composer-mic").click();
+      await v.waitForTimeout(300);
+      const err = await v.locator(".composer .error").first().innerText().catch(() => "");
+      assert(/마이크가 막혀/.test(err), `no message when refused: ${err}`);
+      await v.locator(".msg.assistant").last().hover();
+      if (process.env.E2E_SHOTS) await v.locator(".agent-page").first().screenshot({ path: `${process.env.E2E_SHOTS}/voice.png` });
+      await v.locator(".msg.assistant").last().locator("button[aria-label='읽어주기']").click();
+      await v.waitForTimeout(300);
+      const spoken = await v.evaluate(() => window.__spoken.join(" "));
+      assert(spoken.length > 0, "nothing was read");
+      await v.close();
+    });
+  }
+  if (agents.length) {
+    await check(`${label}: ⋯ → 다시 로드 reopens the agent and keeps the conversation`, async () => {
+      await p.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`);
+      await p.waitForSelector(".msg.assistant", { timeout: 15_000 });
+      const before = await p.locator(".msg.assistant").count();
+      await p.locator(".agent-page button[aria-label='더 보기'], .agent-page button[aria-haspopup='menu'][title*='더']").first().click();
+      await p.locator("[role='menuitem']:text-is('다시 로드')").click();
+      await p.waitForTimeout(3000);
+      assert(!(await p.locator(".agent-menu-error").count()), `error: ${await p.locator(".agent-menu-error").innerText().catch(() => "")}`);
+      await p.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`);
+      await p.waitForSelector(".msg.assistant", { timeout: 15_000 });
+      assert((await p.locator(".msg.assistant").count()) >= before, "conversation lost");
+    });
+  }
+}
