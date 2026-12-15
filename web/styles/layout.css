@@ -125,10 +125,15 @@ dialog.overlay:not(.image-zoom) { padding: 12vh 0 0; }
 .hk-btn.is-on { color: var(--accent); }
 .palette-kind { inline-size: 22px; text-align: center; flex: none; }
 .msg.assistant > .msg-copy + .msg-copy { margin-inline-start: 4px; }
-.msg-save-menu { display: inline-flex; gap: 4px; margin-inline-start: 6px; vertical-align: middle; }
-.msg-save-done { margin-inline-start: 6px; }
-.msg.assistant > .msg-copy[aria-expanded="true"] { opacity: 1; }
-.msg-save-menu .hk-btn { block-size: 26px; padding-inline: 8px; font-size: 12px; }
+/* 저장 under a reply: the button is a copy-btn inside a menu wrapper (.msg-save) */
+.msg.assistant > .msg-save { display: inline-block; vertical-align: top; height: auto; padding: 0; background: none; box-shadow: none; }
+.msg.assistant > .msg-save:has([aria-expanded="true"]) { opacity: 1; }
+/* Above the button; on phones (≤640px) .agent-menu-list is a sheet at the bottom instead. */
+@media (min-width: 640.02px) {
+  .msg-save .agent-menu-list { left: 0; right: auto; top: auto; bottom: calc(100% + 4px); min-width: 180px; }
+}
+.msg-save-done { display: block; padding: 5px 9px 7px; margin-bottom: 2px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.msg-save-error { display: block; padding: 4px 9px; }
 .tool-full { display: block; margin: 4px 0 0 8px; }
 /* running terminals: count on the button, and the close question */
 .pane-icon { position: relative; }
@@ -175,3 +180,8 @@ html[data-keyboard] .app-shell[data-route="agent"] .agent-page .composer { paddi
   .agent-head > .pane-actions { flex: 1 1 100%; justify-content: flex-end; flex-wrap: wrap; }
 }
 .agent-page { container: agent-head / inline-size; }
+@media (pointer: coarse) {
+  /* Same small icon as 답변 복사 and 읽기 on touch screens; the menu opens as a sheet at the bottom. */
+  .msg.assistant > .msg-save > .copy-btn { height: 26px; padding: 0 6px; box-shadow: none; background: none; }
+  .msg-save-done { padding: 8px 12px 11px; font-size: 15px; }
+}

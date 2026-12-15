@@ -2,6 +2,26 @@ import { B, LONG_QUESTION, agents, api, assert, browser, check, injectQuestion, 
 
 /** The conversation: questions, panes, the message box, subagents, terminals, voice, reload. Runs once per window size (desktop, desktop dark, phone) on the shared page `p`. */
 export default async function ({ p, w, h, label, dark }) {
+  if (agents.length && w > 900 && !dark) await check(`${label}: 저장 under a reply opens a small menu, the buttons beside it stay put, 메모로 saves it`, async () => {
+    const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+    await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".msg.assistant .msg-save");
+    const msg = v.locator(".msg.assistant").last();
+    await msg.hover();
+    const read = msg.locator("button", { hasText: "읽기" });
+    const before = await read.boundingBox();
+    await msg.locator(".msg-save > button").click();
+    await v.waitForSelector(".msg-save-list");
+    const during = await read.boundingBox();
+    assert(before && during && Math.abs(before.x - during.x) < 1 && Math.abs(before.y - during.y) < 1, `읽기 moved: ${JSON.stringify([before, during])}`);
+    const notes = (await api("GET", "/api/records/notes")).items.length;
+    await v.locator(".msg-save-list button", { hasText: "메모로" }).click();
+    await v.waitForSelector(".msg-save-list .msg-save-done");
+    assert((await api("GET", "/api/records/notes")).items.length === notes + 1, "saved as a memo");
+    assert(/✓/.test(await v.locator(".msg-save-list button", { hasText: "메모로" }).innerText()), "the saved one is checked");
+    await v.mouse.click(5, 5); await v.waitForTimeout(200);
+    assert((await v.locator(".msg-save-list").count()) === 0, "closes on a click outside");
+    await v.close();
+  });
   if (agents.length) {
     if (agents.length > 1) await check(`${label}: a long question keeps 답하기 and the message box on screen, and scrolls inside`, async () => {
       const v = await browser.newPage({ storageState, viewport: { width: w, height: h }, colorScheme: dark ? "dark" : "light" });
