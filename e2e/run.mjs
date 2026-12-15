@@ -934,11 +934,11 @@ if (wk) {
         const inner = await g.evaluate(() => [...document.querySelectorAll(".board, .board *")].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2).length);
         assert(inner === 0, `${inner} boxes scroll inside`);
         const box = g.locator('[data-box="g:e2e-g3"]');
-        // 4 cards each: 3 show, the 4th behind "1개 더 보기" unless it waits for you (pinned).
+        // 4 cards each: 3 show, the 4th behind "1개 더 보기".
         const shown = await box.locator(".agent-card").count();
         assert(shown === 3 && /1개 더 보기/.test(await box.locator(".more-cards").innerText()), `리서치 shows ${shown}`);
         await box.locator(".more-cards").click(); assert((await box.locator(".agent-card").count()) === 4, "더 보기 shows all");
-        assert((await g.locator('[data-box="g:e2e-g2"] .agent-card.b-attention').count()) === 1, "a card that waits for you is never hidden behind 더 보기");
+        assert((await g.locator('[data-box="g:e2e-g2"] .agent-card').count()) === 3, "3 cards, also when one behind 더 보기 waits for you");
         await g.locator('[data-box="g:e2e-g1"] .fold-btn').click();
         assert((await g.locator('[data-box="g:e2e-g1"] .agent-card').count()) === 0, "folded");
         await g.reload(); await g.waitForSelector(".group-chips .group-chip");

@@ -148,7 +148,7 @@ export function WorkspaceCard({ box, project, boards, cardProps }: { box: Worksp
         </div>
       </div>
       {folded ? null : box.nodes.length || sized ? (
-        <CardList visible={size.h} fill={sized} pinned={sorted.map((n) => bucketOf(n.agent) === "attention")}>
+        <CardList visible={size.h} fill={sized}>
           {sorted.map((node) => (
             <AgentCard key={agentKey(node.agent)} agent={node.agent} children={node.children} {...cardProps} showHost={false} />
           ))}

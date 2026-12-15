@@ -100,13 +100,12 @@ export function GroupsView({
             groups={boards.groups}
             count={(buckets.get(group.id) ?? []).length}
             attention={urgent(buckets.get(group.id) ?? []).filter(Boolean).length}
-            pinned={urgent(buckets.get(group.id) ?? [])}
           >
             {renderCards(buckets.get(group.id) ?? [], group.id)}
           </GroupBoard>
         ))}
 
-        <UnmappedBoard count={unmapped.length} pinned={urgent(unmapped)}>
+        <UnmappedBoard count={unmapped.length} attention={urgent(unmapped).filter(Boolean).length}>
           {renderCards(unmapped, null)}
         </UnmappedBoard>
       </BoxGrid>
@@ -166,9 +165,8 @@ export function useBoxFold(boxId: string): [boolean, () => void] {
   return [folded, () => setFolded(!folded)];
 }
 
-function UnmappedBoard({ count, pinned, children }: { count: number; pinned: boolean[]; children: React.ReactNode[] }) {
+function UnmappedBoard({ count, attention: waiting, children }: { count: number; attention: number; children: React.ReactNode[] }) {
   const [folded, toggle] = useBoxFold("g:unmapped");
-  const waiting = pinned.filter(Boolean).length;
   return (
     <DropZone groupId={null} className={`board unmapped ${folded ? "is-folded" : ""}`} boxId="g:unmapped">
       <div className="board-head">
@@ -181,7 +179,7 @@ function UnmappedBoard({ count, pinned, children }: { count: number; pinned: boo
         <span className="spacer" />
       </div>
       {folded ? null : (
-        <BoxCards boxId="g:unmapped" pinned={pinned}>
+        <BoxCards boxId="g:unmapped">
           {children}
         </BoxCards>
       )}
@@ -196,14 +194,12 @@ export function GroupBoard({
   groups,
   count,
   attention = 0,
-  pinned,
   children,
 }: {
   group: BoardGroup;
   groups: BoardGroup[];
   count: number;
   attention?: number;
-  pinned?: boolean[];
   children: React.ReactNode[];
 }) {
   const [folded, toggleFold] = useBoxFold(`g:${group.id}`);
@@ -310,7 +306,7 @@ export function GroupBoard({
         </div>
       </div>
       {folded ? null : (
-        <BoxCards boxId={`g:${group.id}`} pinned={pinned}>
+        <BoxCards boxId={`g:${group.id}`}>
           {children}
         </BoxCards>
       )}
