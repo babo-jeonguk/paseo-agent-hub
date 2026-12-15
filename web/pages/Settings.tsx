@@ -559,7 +559,7 @@ function DeviceRows() {
             <li key={d.id}>
               <span>
                 {d.device || "알 수 없음"}
-                {d.current ? <span className="ok-text small"> · 이 기기</span> : null}
+                {d.current ? <span className="device-current small"> · 이 기기</span> : null}
               </span>
               <span className="muted small">
                 {when(d.lastSeenAt)} · {d.ip}

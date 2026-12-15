@@ -56,7 +56,7 @@ async function check(name, fn) {
     console.log(`  ✔ ${name}`);
   } catch (e) {
     failures.push(name);
-    console.log(`  ✖ ${name}\n      ${String(e.message).split("\n")[0]}`);
+    console.log(`  ✖ ${name}\n      ${String(e.message).split("\n")[0]}${process.env.E2E_ONLY ? `\n      at ${(String(e.stack).match(/run\.mjs:\d+/g) ?? []).join(" ")}` : ""}`);
   }
 }
 const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
@@ -907,7 +907,8 @@ if (wk) {
     await form.locator("input[autocomplete=new-password]").nth(0).fill("long enough secret");
     await form.locator("input[autocomplete=new-password]").nth(1).fill("long enough secret");
     await form.locator("button", { hasText: "정하기" }).click();
-    await v.waitForSelector(".account-panel .ok-text");
+    // The save's own message (not "이 기기" in the device list), so the new cookie is in before the reload.
+    await v.waitForSelector(".account-panel .ok-text:has-text('저장했습니다')");
     await v.reload(); await v.waitForSelector(".app-shell", { timeout: 10_000 }); // this browser stays signed in
     await v.close();
     const fresh = await b1.newPage();
