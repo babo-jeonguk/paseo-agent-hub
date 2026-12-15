@@ -376,6 +376,28 @@ for (const [w, h, label, dark] of [[1440, 900, "desktop", false], [1440, 900, "d
       assert(seen.ln === "150" && seen.marks === 3 && seen.inView, JSON.stringify(seen));
       await v.close();
     });
+    if (agents.length && !dark) await check(`${label}: 크기 makes the cards small, medium or large, and is kept after a reload`, async () => {
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      await v.goto(B + "/#/"); await v.waitForSelector(".board .agent-card", { timeout: 15_000 });
+      if (w <= 900) await v.locator(".filters-toggle").click();
+      const size = v.locator("select[aria-label='카드 크기']");
+      const measure = () => v.evaluate(() => { const c = document.querySelector(".board .agent-card").getBoundingClientRect(); const b = document.querySelector(".board-flow > .board").getBoundingClientRect(); return { h: Math.round(c.height), box: Math.round(b.width), body: getComputedStyle(document.querySelector(".board .agent-card-body")).display, hscroll: document.documentElement.scrollWidth > innerWidth + 1 }; });
+      assert((await size.inputValue()) === "medium", "중간 by default");
+      const medium = await measure();
+      const shot = async (n) => { if (process.env.E2E_SHOTS) await v.screenshot({ path: `${process.env.E2E_SHOTS}/cards-${n}-${label.replace(/\s/g, "-")}.png` }); };
+      await shot("medium");
+      await size.selectOption("small"); await v.waitForTimeout(200); const small = await measure(); await shot("small");
+      await size.selectOption("large"); await v.waitForTimeout(200); const large = await measure();
+      assert(small.h < medium.h && medium.h < large.h, `heights ${small.h} < ${medium.h} < ${large.h}`);
+      assert(small.body === "none" && medium.body !== "none", "작게 hides the preview");
+      if (w > 900) assert(large.box >= 380 && small.box < medium.box && medium.box < large.box, `box widths small ${small.box}, medium ${medium.box}, large ${large.box}`);
+      assert(![small, medium, large].some((m) => m.hscroll), "no sideways scroll");
+      await shot("large");
+      await v.reload(); await v.waitForSelector(".board .agent-card");
+      assert(Math.abs((await measure()).h - large.h) <= 1, "크게 kept after a reload");
+      await v.evaluate(() => { const k = Object.keys(localStorage).find((x) => x.endsWith("prefs")); const p = JSON.parse(localStorage.getItem(k)); delete p.cardSize; localStorage.setItem(k, JSON.stringify(p)); });
+      await v.close();
+    });
     if (agents.length > 1 && !dark) await check(`${label}: 정렬 orders the cards in a box, and dragging a card switches to 직접 정한 순서`, async () => {
       const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
       await v.goto(B + "/"); await v.waitForSelector(".board .agent-card");

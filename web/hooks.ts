@@ -68,6 +68,9 @@ export interface Prefs {
   newAgent: { hostId: string; provider: string; model: string; modeId: string };
   /** 정렬 of the cards inside group and workspace boxes. */
   cardSort?: CardSort;
+  /** 카드 크기 in the group and workspace boxes: 작게 (title only), 중간, 크게 (wider boxes, longer preview). */
+  cardSize?: CardSize;
 }
+export type CardSize = "small" | "medium" | "large";
 const DEFAULT_PREFS: Prefs = { cardsVisible: 3, showPreview: true, scale: 1, sendWhileRunning: "queue", queueOneByOne: true, widgetLayout: "row", widgets: { show: true, side: "list" }, voice: { lang: "ko-KR", rate: 1.05, autoRead: false }, linksNewTab: true, openAgentIn: "pane", newAgent: { hostId: "", provider: "", model: "", modeId: "" } };
 export const usePrefs = () => useStored<Prefs>("prefs", DEFAULT_PREFS);

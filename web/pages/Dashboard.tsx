@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 import { CARD_SORTS, type CardSort } from "../order";
-import { usePrefs } from "../hooks";
+import { usePrefs, type CardSize } from "../hooks";
+
+const CARD_SIZES: Array<[CardSize, string]> = [
+  ["large", "크게"],
+  ["medium", "중간"],
+  ["small", "작게"],
+];
 import { selection, useSelection } from "../selection";
 import { nest, workspaceLabel } from "../boards";
 import { useNow, useStored } from "../hooks";
@@ -77,7 +83,7 @@ export function Dashboard({ view }: { view: View }) {
   const cardProps = { now, boards, showHost: multiHost };
 
   return (
-    <div className={`page wide ${sel.active ? "bulk-on" : ""}`}>
+    <div className={`page wide ${sel.active ? "bulk-on" : ""}`} data-card-size={prefs.cardSize ?? "medium"}>
       <div className="page-header">
         <div>
           <h1 className="hk-visually-hidden">{view === "groups" ? "그룹" : "워크스페이스"}</h1>
@@ -152,6 +158,13 @@ export function Dashboard({ view }: { view: View }) {
           {CARD_SORTS.filter(([v]) => view === "groups" || v !== "manual").map(([v, label]) => (
             <option key={v} value={v}>
               정렬: {label}
+            </option>
+          ))}
+        </select>
+        <select className="filter-select" value={prefs.cardSize ?? "medium"} onChange={(e) => setPrefs({ ...prefs, cardSize: e.target.value as CardSize })} aria-label="카드 크기" title="카드 크기">
+          {CARD_SIZES.map(([v, label]) => (
+            <option key={v} value={v}>
+              크기: {label}
             </option>
           ))}
         </select>

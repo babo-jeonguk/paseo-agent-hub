@@ -12,6 +12,14 @@ export interface HubNote {
 
 export const HUB_NOTES: HubNote[] = [
   {
+    version: "0.11.0",
+    date: "2026-12-15",
+    title: "카드 크기",
+    items: [
+      "그룹·워크스페이스 필터 줄에 '크기: 크게·중간·작게'. 작게는 제목과 상태만 보여 한 줄에 상자가 더 많이 들어가고, 크게는 상자가 넓어지고 답 미리보기가 4줄까지 보임. 브라우저마다 기억함",
+    ],
+  },
+  {
     version: "0.10.0",
     date: "2026-12-15",
     title: "패치노트 정리",

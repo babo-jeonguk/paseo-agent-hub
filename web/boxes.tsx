@@ -11,23 +11,28 @@ export type BoxSize = { w: number; h: number };
 type Grid = { cols: number; colWidth: number; gap: number };
 const GridCtx = createContext<Grid>({ cols: 1, colWidth: 280, gap: 10 });
 
-/** Measures how many 280px columns fit; wraps the boxes so they can snap to it. */
+/** Column width per 카드 크기: 작게 fits more boxes in a row, 크게 fewer and wider. */
+const COLUMN: Record<string, number> = { small: 220, medium: 280, large: 380 };
+
+/** Measures how many columns fit; wraps the boxes so they can snap to it. */
 export function BoxGrid({ className, children }: { className: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [{ cardSize }] = usePrefs();
+  const column = COLUMN[cardSize ?? "medium"] ?? 280;
   const [grid, setGrid] = useState<Grid>({ cols: 1, colWidth: 280, gap: 10 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () => {
       const gap = parseFloat(getComputedStyle(el).columnGap) || 10;
-      const cols = Math.max(1, Math.floor((el.clientWidth + gap) / (280 + gap)));
+      const cols = Math.max(1, Math.floor((el.clientWidth + gap) / (column + gap)));
       setGrid({ cols, gap, colWidth: (el.clientWidth - gap * (cols - 1)) / cols });
     };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [column]);
   return (
     <GridCtx.Provider value={grid}>
       <div ref={ref} className={className} style={{ gridTemplateColumns: `repeat(${grid.cols}, minmax(0, 1fr))` }}>

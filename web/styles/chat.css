@@ -342,3 +342,13 @@ a.agent-card-title .plogo-mark { margin-top: 0; }
 .file-find-count { min-inline-size: 3.5em; text-align: end; }
 .file-line.hit { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .file-text mark { background: color-mix(in srgb, #f5c400 55%, transparent); color: inherit; border-radius: 2px; }
+/* 카드 크기 (toolbar): 중간 is the default look; 작게 drops the preview, 크게 widens the boxes and shows more of it */
+[data-card-size="small"] .agent-card { padding: 7px 10px 6px; gap: 2px; }
+[data-card-size="small"] .agent-card-body,
+[data-card-size="small"] .agent-card-meta { display: none; }
+[data-card-size="large"] .agent-card { padding: 12px 14px 10px; gap: 6px; }
+[data-card-size="large"] .agent-card-title { font-size: 15px; }
+[data-card-size="large"] .agent-card-body { height: 88px; }
+[data-card-size="large"] .agent-card-body .agent-card-preview { -webkit-line-clamp: 4; font-size: 13.5px; }
+[data-card-size="large"] .agent-card-body.both .agent-card-note { -webkit-line-clamp: 2; }
+[data-card-size="large"] .agent-card-body.both .agent-card-preview { -webkit-line-clamp: 2; }
