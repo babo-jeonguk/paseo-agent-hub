@@ -26,7 +26,7 @@ test("a file's icon comes from its extension", () => {
 test("what was skipped is said in plain words", () => {
   assert.equal(skippedText({ folders: [], tooBig: [], extra: 0 }), null);
   assert.match(skippedText({ folders: ["docs"], tooBig: [], extra: 0 })!, /폴더는 올릴 수 없습니다\(docs\).*압축/);
-  assert.match(skippedText({ folders: [], tooBig: ["a.iso", "b.iso", "c.iso"], extra: 0 })!, /30MB.*a\.iso, b\.iso 외/);
+  assert.match(skippedText({ folders: [], tooBig: ["a.iso", "b.iso", "c.iso"], extra: 0 })!, /20MB.*a\.iso, b\.iso 외/);
   assert.match(skippedText({ folders: [], tooBig: [], extra: 3 })!, new RegExp(`${MAX_FILES}개까지.*3개`));
 });
 

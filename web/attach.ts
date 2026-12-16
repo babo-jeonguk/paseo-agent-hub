@@ -5,7 +5,7 @@
  */
 
 /** The biggest file that can be attached (the same limit as the hub's, server/routes/uploads.ts). */
-export const MAX_FILE_BYTES = 30 * 1024 * 1024;
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** Files on one message. */
 export const MAX_FILES = 10;
 /** Pictures on one message (web/images.ts). */
@@ -64,7 +64,7 @@ export const dragHasFiles = (e: { dataTransfer: DataTransfer | null }): boolean 
 export function skippedText(skipped: { folders: string[]; tooBig: string[]; extra: number }): string | null {
   const parts: string[] = [];
   if (skipped.folders.length) parts.push(`폴더는 올릴 수 없습니다(${skipped.folders.slice(0, 2).join(", ")}${skipped.folders.length > 2 ? " 외" : ""}). 압축해서 올려 주세요`);
-  if (skipped.tooBig.length) parts.push(`30MB가 넘는 파일은 올릴 수 없습니다(${skipped.tooBig.slice(0, 2).join(", ")}${skipped.tooBig.length > 2 ? " 외" : ""})`);
+  if (skipped.tooBig.length) parts.push(`20MB가 넘는 파일은 올릴 수 없습니다(${skipped.tooBig.slice(0, 2).join(", ")}${skipped.tooBig.length > 2 ? " 외" : ""})`);
   if (skipped.extra) parts.push(`한 번에 파일 ${MAX_FILES}개까지입니다. ${skipped.extra}개는 넣지 못했습니다`);
   return parts.length ? parts.join(". ") : null;
 }

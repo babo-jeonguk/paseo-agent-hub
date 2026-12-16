@@ -129,7 +129,7 @@ test("empty files, unknown agents and files over the limit are refused before th
   assert.equal((await app.inject({ method: "POST", url: url(undefined, "nope"), headers: bin, payload: Buffer.from("x") })).statusCode, 404);
   const big = await app.inject({ method: "POST", url: url(), headers: bin, payload: Buffer.alloc(MAX_UPLOAD_BYTES + 1) });
   assert.equal(big.statusCode, 413);
-  assert.match(big.json().message, /30MB/); // (index.ts turns this into {error})
+  assert.match(big.json().message, /20MB/); // (index.ts turns this into {error})
   assert.equal(given.length, 0);
   assert.equal((await app.inject({ method: "POST", url: url(), headers: bin, payload: Buffer.alloc(MAX_UPLOAD_BYTES) })).statusCode, 200, "exactly the limit is fine");
 });

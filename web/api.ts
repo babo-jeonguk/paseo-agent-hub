@@ -368,7 +368,7 @@ export function uploadFile(hostId: string, agentId: string, file: File, onProgre
       }
       if (xhr.status >= 200 && xhr.status < 300 && parsed.id) return resolve(parsed as UploadedInfo);
       if (xhr.status === 401 && parsed.code === "unauthorized") window.dispatchEvent(new Event("agent-hub:logged-out"));
-      reject(new ApiError(parsed.error ?? (xhr.status === 413 ? "파일은 30MB까지 올릴 수 있습니다." : `올리지 못했습니다 (${xhr.status})`), xhr.status, parsed.code ?? null, null));
+      reject(new ApiError(parsed.error ?? (xhr.status === 413 ? "파일은 20MB까지 올릴 수 있습니다." : `올리지 못했습니다 (${xhr.status})`), xhr.status, parsed.code ?? null, null));
     };
     xhr.send(file);
   });
