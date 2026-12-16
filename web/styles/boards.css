@@ -198,3 +198,6 @@ a.agent-card-title .plogo-mark { margin-top: 0; }
   [data-card-size="medium"] .agent-card-body .agent-card-note { -webkit-line-clamp: 1; }
   [data-card-size="medium"] .agent-card-body.both .agent-card-note { display: none; }
 }
+
+/* 📎 40%: files for this chat are still going up */
+.upload-badge { flex: none; padding: 1px 7px; border-radius: 999px; font-weight: 600; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }

@@ -5,9 +5,9 @@ import { usePrefs } from "../../hooks";
 import type { SendBehavior } from "../../api";
 import { SnippetPicker } from "../../automation";
 import { useDictation } from "../../speech";
-import { originalOf, prepareImage, type Prepared } from "../../images";
+import { originalOf, prepareImage } from "../../images";
 import { MAX_PICTURES, isPicture, skippedText, type Dropped } from "../../attach";
-import { DropOverlay, FileChips, useFileDrop, useFileUploads } from "./attach";
+import { DropOverlay, FileChips, useDraftPictures, useFileDrop, useFileUploads } from "./attach";
 
 export const SEND_MODES: Array<{ id: SendBehavior; label: string; detail: string }> = [
   { id: "queue", label: "끝나면 보내기", detail: "지금 작업이 끝난 뒤 이어서 전달" },
@@ -73,9 +73,10 @@ function warmAgent(hostId: string, agentId: string): void {
 
 export function Composer({ hostId, agentId, running, agentQueued, canSteer = true }: { hostId: string; agentId: string; running: boolean; agentQueued?: number; canSteer?: boolean }) {
   const [text, setText] = useState("");
-  const [images, setImages] = useState<Prepared[]>([]);
-  // Send the pictures as picked instead of the smaller versions (only offered when some were made smaller).
-  const [original, setOriginal] = useState(false);
+  // Pictures and files attached to this chat's message live on the page, not in this box: they stay
+  // when you go to another chat and come back (see drafts.ts).
+  const { images, original, setImages, setOriginal, clear: clearPictures } = useDraftPictures(hostId, agentId);
+  // `original`: send the pictures as picked instead of the smaller versions (only offered when some were made smaller).
   useEffect(() => {
     if (original && !images.some((i) => i.shrunk)) setOriginal(false);
   }, [original, images]);
@@ -165,11 +166,12 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
         uploads.ids,
       );
       setText("");
-      setImages([]);
-      uploads.clear(false);
-      setOriginal(false);
+      clearPictures();
+      uploads.clear();
       sessionStorage.removeItem(draftKey);
     } catch (e) {
+      // The hub forgot the uploaded files (it restarted, or it has been many hours): they have to go up again.
+      if ((e as { code?: string }).code === "upload_gone") uploads.expire("호스트에 올린 파일이 사라졌습니다. 빼고 다시 올려 주세요.");
       setError((e as Error).message);
     } finally {
       setBusy(false);

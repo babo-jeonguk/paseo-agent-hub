@@ -1,103 +1,37 @@
-/**
- * Attaching files to a chat message: the upload state of each file (one at a time, with progress),
- * the chips that show it, and dropping files anywhere on the chat. The pictures take their own path
- * in composer.tsx; everything else is uploaded to the agent's host and sent along by id.
- */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { uploadFile, type UploadedInfo } from "../../api";
-import { MAX_FILES, MAX_FILE_BYTES, dragHasFiles, droppedFiles, fileIcon, sizeText, type Dropped } from "../../attach";
+import { uploadFile } from "../../api";
+import { dragHasFiles, droppedFiles, fileIcon, sizeText, type Dropped } from "../../attach";
+import type { Prepared } from "../../images";
+import { DraftStore, type Attached } from "./drafts";
 
-export type Attached = {
-  key: string;
-  file: File;
-  /** waiting for the one before it, going to the hub / the host, ready to send, or failed */
-  state: "waiting" | "uploading" | "done" | "error";
-  sent: number;
-  info?: UploadedInfo;
-  error?: string;
-};
+export type { Attached };
+
+/** One store for the page: what is attached to each chat outlives the message box that shows it. */
+export const drafts = new DraftStore(uploadFile, typeof sessionStorage === "undefined" ? null : sessionStorage);
+// Closing or reloading the page would cut an upload off.
+if (typeof window !== "undefined")
+  window.addEventListener("beforeunload", (e) => {
+    if (drafts.anyBusy()) e.preventDefault();
+  });
+
+export const chatKey = (hostId: string, agentId: string) => `${hostId}:${agentId}`;
 
 export type FileUploads = ReturnType<typeof useFileUploads>;
 
-let nextKey = 1;
-
+/** The files attached to a chat's message: shared with every message box of that chat, kept while you are elsewhere. */
 export function useFileUploads(hostId: string, agentId: string) {
-  const [items, setItems] = useState<Attached[]>([]);
-  // The list as it is right now: two drops in a row both see the first one's files.
-  const current = useRef<Attached[]>([]);
-  const commit = (change: (list: Attached[]) => Attached[]) => {
-    current.current = change(current.current);
-    setItems(current.current);
-  };
-  // What is still wanted (a file taken out while it waits is skipped) and the call in flight.
-  const wanted = useRef(new Set<string>());
-  const flying = useRef(new Map<string, () => void>());
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const patch = (key: string, p: Partial<Attached>) => commit((list) => list.map((i) => (i.key === key ? { ...i, ...p } : i)));
-
-  const run = (a: Attached) => {
-    queue.current = queue.current.then(async () => {
-      if (!wanted.current.has(a.key)) return;
-      patch(a.key, { state: "uploading", sent: 0, error: undefined });
-      const up = uploadFile(hostId, agentId, a.file, (sent) => patch(a.key, { sent }));
-      flying.current.set(a.key, up.abort);
-      try {
-        const info = await up.done;
-        if (wanted.current.has(a.key)) patch(a.key, { state: "done", info, sent: a.file.size });
-      } catch (e) {
-        if (!(e as { aborted?: boolean }).aborted) patch(a.key, { state: "error", error: (e as Error).message });
-      } finally {
-        flying.current.delete(a.key);
-      }
-    });
-  };
-
-  /** Starts uploading these files; returns what could not be taken (too big, over the limit). */
-  const add = (files: File[]): { tooBig: string[]; extra: number } => {
-    const skipped = { tooBig: [] as string[], extra: 0 };
-    let room = MAX_FILES - current.current.length;
-    const fresh: Attached[] = [];
-    for (const file of files) {
-      if (file.size > MAX_FILE_BYTES) skipped.tooBig.push(file.name);
-      else if (room <= 0) skipped.extra++;
-      else {
-        room--;
-        fresh.push({ key: `f${nextKey++}`, file, state: "waiting", sent: 0 });
-      }
-    }
-    for (const a of fresh) wanted.current.add(a.key);
-    commit((list) => [...list, ...fresh]);
-    for (const a of fresh) run(a);
-    return skipped;
-  };
-
-  const remove = (key: string) => {
-    wanted.current.delete(key);
-    flying.current.get(key)?.();
-    commit((list) => list.filter((i) => i.key !== key));
-  };
-  const retry = (a: Attached) => {
-    wanted.current.add(a.key);
-    patch(a.key, { state: "waiting", sent: 0, error: undefined });
-    run(a);
-  };
-  /** Forgets everything (after sending, or when the chat changes); uploads in flight are cancelled. */
-  const clear = (cancel = true) => {
-    if (cancel) for (const abort of flying.current.values()) abort();
-    wanted.current.clear();
-    commit(() => []);
-  };
-
-  // Another agent: its host never saw these files.
-  useEffect(() => () => clear(), [hostId, agentId]);
-
+  const chat = chatKey(hostId, agentId);
+  const { files: items } = useSyncExternalStore(drafts.subscribe, () => drafts.get(chat));
   return {
     items,
-    add,
-    remove,
-    retry,
-    clear,
+    add: (files: File[]) => drafts.addFiles(chat, { hostId, agentId }, files),
+    remove: (key: string) => drafts.removeFile(chat, key),
+    retry: (a: Attached) => drafts.retryFile(chat, a.key),
+    /** After sending: the files went with the message. */
+    clear: () => drafts.clearFiles(chat),
+    /** The hub forgot them: they have to go up again. */
+    expire: (message: string) => drafts.expireDone(chat, message),
     /** some file has not arrived yet */
     busy: items.some((i) => i.state === "waiting" || i.state === "uploading"),
     failed: items.some((i) => i.state === "error"),
@@ -105,12 +39,31 @@ export function useFileUploads(hostId: string, agentId: string) {
   };
 }
 
+/** The pictures attached to a chat's message, kept the same way. */
+export function useDraftPictures(hostId: string, agentId: string) {
+  const chat = chatKey(hostId, agentId);
+  const { images, original } = useSyncExternalStore(drafts.subscribe, () => drafts.get(chat));
+  return {
+    images,
+    original,
+    setImages: (change: (list: Prepared[]) => Prepared[]) => drafts.setImages(chat, change),
+    setOriginal: (on: boolean) => drafts.setOriginal(chat, on),
+    clear: () => drafts.clearImages(chat),
+  };
+}
+
+/** "" or "40%": a chat's files are still going up (for its card in the list). */
+export function useUploadBadge(hostId: string, agentId: string): string {
+  const chat = chatKey(hostId, agentId);
+  return useSyncExternalStore(drafts.subscribe, () => drafts.badge(chat));
+}
+
 function status(a: Attached): string {
-  if (a.state === "done") return sizeText(a.file.size);
+  if (a.state === "done") return sizeText(a.size);
   if (a.state === "waiting") return "대기";
   if (a.state === "error") return "실패";
   // Everything is at the hub: it is now passing the file on to the host.
-  return a.sent >= a.file.size ? "전달 중…" : `${Math.floor((a.sent / Math.max(1, a.file.size)) * 100)}%`;
+  return a.sent >= a.size ? "전달 중…" : `${Math.floor((a.sent / Math.max(1, a.size)) * 100)}%`;
 }
 
 /** The files of a message being written: name, progress, a way to take one out or try again. */
@@ -118,18 +71,18 @@ export function FileChips({ uploads }: { uploads: FileUploads }) {
   return (
     <>
       {uploads.items.map((a) => (
-        <span key={a.key} className={`composer-file ${a.state}`} style={{ "--p": `${Math.floor((a.sent / Math.max(1, a.file.size)) * 100)}%` } as React.CSSProperties} title={a.error ?? a.file.name}>
+        <span key={a.key} className={`composer-file ${a.state}`} style={{ "--p": `${Math.floor((a.sent / Math.max(1, a.size)) * 100)}%` } as React.CSSProperties} title={a.error ?? a.name}>
           <span className="composer-file-icon" aria-hidden="true">
-            {fileIcon(a.file.name)}
+            {fileIcon(a.name)}
           </span>
-          <span className="composer-file-name">{a.file.name}</span>
+          <span className="composer-file-name">{a.name}</span>
           <span className={`composer-file-status small ${a.state === "error" ? "error" : "muted"}`}>{status(a)}</span>
-          {a.state === "error" ? (
+          {a.state === "error" && a.file ? (
             <button type="button" className="composer-file-retry" onClick={() => uploads.retry(a)}>
               다시
             </button>
           ) : null}
-          <button type="button" className="composer-file-x" aria-label={`${a.file.name} 빼기`} onClick={() => uploads.remove(a.key)}>
+          <button type="button" className="composer-file-x" aria-label={`${a.name} 빼기`} onClick={() => uploads.remove(a.key)}>
             ×
           </button>
         </span>

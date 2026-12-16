@@ -147,6 +147,52 @@ export default async function ({ p, w, h, label, dark }) {
       assert(gone.status === 400 && (await gone.json()).code === "upload_gone", "an id that was not uploaded here is refused");
       await v.close();
     });
+    if (agents.length > 1 && w > 900 && !dark) await check(`${label}: what is attached stays with its chat: uploads go on while you are in another chat, the card shows it, and a finished one survives a reload`, async () => {
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      let sent = null;
+      await v.route("**/agents/*/send", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { ok: true, queued: false } }); });
+      // The upload takes a while, so there is time to leave the chat.
+      await v.route("**/agents/*/upload*", async (r) => { await new Promise((res) => setTimeout(res, 2500)); await r.fallback(); });
+      const here = `/#/agent/${agents[0].hostId}/${agents[0].agentId}`, other = `/#/agent/${agents[1].hostId}/${agents[1].agentId}`;
+      await v.goto(B + "/"); await v.waitForSelector(".app-shell");
+      await v.goto(B + here); await v.waitForSelector(".composer textarea");
+      await v.evaluate(() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(["내용"], "유지 테스트.txt", { type: "text/plain" }));
+        dt.items.add(new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "pic.png", { type: "image/png" }));
+        const t = document.querySelector(".timeline");
+        for (const type of ["dragenter", "drop"]) t.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true }));
+      });
+      await v.waitForSelector(".composer-file.uploading, .composer-file.waiting");
+      await v.waitForSelector(".composer-thumb");
+      // Go to the list, then to another chat, while it is still going up.
+      await v.evaluate(() => (location.hash = "#/"));
+      await v.waitForSelector(".board .agent-card");
+      const badge = await v.locator(`[data-agent="${agents[0].hostId}:${agents[0].agentId}"] .upload-badge`).first().innerText().catch(() => "");
+      assert(/📎/.test(badge), `the chat's card says its files are going up: "${badge}"`);
+      await v.evaluate((h) => (location.hash = h), other.slice(1));
+      await v.waitForSelector(".composer textarea");
+      assert((await v.locator(".composer-file").count()) === 0 && (await v.locator(".composer-thumb").count()) === 0, "the other chat has none of it");
+      // Back: still there, and it finished while we were away.
+      await v.evaluate((h) => (location.hash = h), here.slice(1));
+      await v.waitForSelector(".composer textarea");
+      assert((await v.locator(".composer-thumb").count()) === 1, "the picture is still attached");
+      await v.waitForSelector(".composer-file.done", { timeout: 15_000 });
+      assert((await v.locator(".composer-file-name").innerText()) === "유지 테스트.txt", "the file is still attached");
+      // A reload keeps the finished file (not the picture, which is not saved).
+      await v.reload(); await v.waitForSelector(".composer textarea");
+      await v.waitForSelector(".composer-file.done");
+      assert((await v.locator(".composer-file-name").innerText()) === "유지 테스트.txt", "the finished file survives a reload");
+      assert((await v.locator(".composer-file-retry").count()) === 0, "nothing to retry with after a reload");
+      await v.locator(".composer textarea").fill("유지");
+      await v.getByRole("button", { name: "보내기", exact: true }).click();
+      for (let i = 0; i < 40 && !sent; i++) await v.waitForTimeout(100);
+      assert(sent?.files?.length === 1 && /^upload_/.test(sent.files[0]), `sent after the reload: ${JSON.stringify(sent)?.slice(0, 160)}`);
+      await v.waitForFunction(() => !document.querySelector(".composer-file"), null, { timeout: 5000 });
+      const kept = await v.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("agent-hub:draft-files:")));
+      assert(kept.length === 0, `nothing kept after sending: ${kept}`);
+      await v.close();
+    });
     if (w > 900 && !dark) await check(`${label}: a large photo is made smaller before it is sent, a small one is not`, async () => {
       const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
       const make = (W, H, q) => v.evaluate(async ([W, H, q]) => {

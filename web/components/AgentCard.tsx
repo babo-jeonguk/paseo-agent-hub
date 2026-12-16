@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useUploadBadge } from "../pages/agent/attach";
 import { createPortal } from "react-dom";
 import { useMenu } from "../a11y";
 import { api } from "../api";
@@ -157,6 +158,17 @@ function CardTime({ agent, now }: { agent: Agent; now: number }) {
   );
 }
 
+/** Files for this chat are still going up (they keep going while you are elsewhere). */
+function UploadBadge({ hostId, agentId }: { hostId: string; agentId: string }) {
+  const progress = useUploadBadge(hostId, agentId);
+  if (!progress) return null;
+  return (
+    <span className="upload-badge small" title="이 대화에 붙인 파일을 올리는 중입니다">
+      📎 {progress}
+    </span>
+  );
+}
+
 function StatusPill({ agent }: { agent: Agent }) {
   const bucket = bucketOf(agent);
   const out = quotaLabel(agent) ? "error" : bucket;
@@ -228,6 +240,7 @@ export function AgentCard({
       <div className="agent-card-top">
         {sel.active ? <span className={`pick-box ${picked ? "on" : ""}`} aria-hidden="true" /> : null}
         <StatusPill agent={agent} />
+        <UploadBadge hostId={agent.hostId} agentId={agent.id} />
         <span className="spacer" />
         <CardTime agent={agent} now={now} />
       </div>
