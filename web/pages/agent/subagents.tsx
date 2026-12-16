@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { ImageSource } from "./AgentImage";
-import { api, type Subagent } from "../api";
-import { Modal } from "./Modal";
-import { useNow } from "../hooks";
-import { formatAgo, type Agent } from "../types";
-import { AgentCtx, TimelineRow, WorkGroup, appendItem, groupWork, type Row } from "../pages/agent/timeline";
+import { ImageSource } from "../../components/AgentImage";
+import { api, type Subagent } from "../../api";
+import { Modal } from "../../components/Modal";
+import { useNow } from "../../hooks";
+import { formatAgo, type Agent } from "../../types";
+import { AgentCtx, TimelineRow, WorkGroup, appendItem, groupWork, type Row } from "./timeline";
 
 const STATUS: Record<Subagent["status"], string> = { running: "실행 중", completed: "끝남", failed: "실패", canceled: "취소됨" };
 

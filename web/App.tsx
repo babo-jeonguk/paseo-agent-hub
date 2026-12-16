@@ -6,7 +6,7 @@ import { LATEST_NOTE } from "./patchnotes";
 import { useFocusTrap } from "./a11y";
 import { api } from "./api";
 import { Icon } from "./components/Icon";
-import { Panes } from "./components/Panes";
+import { Panes } from "./pages/Panes";
 import { Shortcuts } from "./components/Shortcuts";
 import { Dock } from "./components/Dock";
 import { UsageWidget } from "./components/UsageWidget";

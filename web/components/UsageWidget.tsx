@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type UsageHost } from "../api";
 import { useStored } from "../hooks";
 import { useFloating } from "../floating";
-import { COL_LABEL, colOf, splitName, toneOf, type Col } from "../pages/Usage";
+import { COL_LABEL, colOf, splitName, toneOf, type Col } from "../usage";
 import { isEmptyPlan, mergeAccounts, usedOf, useUsage, type MergedProvider } from "../usage";
 import { ProviderLogo } from "./ProviderLogo";
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DraftStore, type Uploader } from "../web/pages/agent/drafts.ts";
+import { DraftStore, type Uploader } from "../web/drafts.ts";
 import type { Prepared } from "../web/images.ts";
 
 type Call = { file: File; progress: (n: number) => void; finish: (id?: string) => void; fail: (m: string) => void; aborted: boolean };

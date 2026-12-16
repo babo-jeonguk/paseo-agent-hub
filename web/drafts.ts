@@ -4,9 +4,9 @@
  * neither cancels an upload nor loses what was attached; coming back shows it as it is. Files that
  * finished uploading are also kept for a reload (sessionStorage, as long as the hub remembers them).
  */
-import type { UploadedInfo } from "../../api";
-import { MAX_FILES, MAX_FILE_BYTES } from "../../attach";
-import type { Prepared } from "../../images";
+import type { UploadedInfo } from "./api";
+import { MAX_FILES, MAX_FILE_BYTES } from "./attach";
+import type { Prepared } from "./images";
 
 export type Attached = {
   key: string;

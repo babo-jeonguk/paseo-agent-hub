@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useUploadBadge } from "../pages/agent/attach";
+import { useUploadBadge } from "../draftHooks";
 import { createPortal } from "react-dom";
 import { useMenu } from "../a11y";
 import { api } from "../api";

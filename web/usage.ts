@@ -90,3 +90,24 @@ export function mergeAccounts<H extends UsageHost>(hosts: H[]): Array<H & Merged
     return { ...h, providers, merged };
   });
 }
+
+// ---- the columns of a usage table (used by the Usage page and the corner widget) ----
+export type Col = "five" | "week" | "month";
+
+export const COL_LABEL: Record<Col, string> = { five: "5시간", week: "주간", month: "월간" };
+
+export const toneOf = (used: number | null) => (used == null ? "" : used >= 90 ? "bad" : used >= 70 ? "warn" : "ok");
+
+/** Which column a limit goes in, from its label ("Session", "Gemini · 5h", "Weekly", "월간 크레딧", …). */
+export function colOf(w: UsageWindow): Col {
+  const s = `${w.id} ${w.label}`.toLowerCase();
+  if (/5\s*h|session|hour|시간/.test(s)) return "five";
+  if (/week|7\s*d|주간/.test(s)) return "week";
+  return "month";
+}
+
+/** "Claude (someone@example.com)" -> ["Claude", "someone@example.com"] */
+export function splitName(name: string): [string, string] {
+  const m = name.match(/^(.*?)\s*\((.*)\)\s*$/);
+  return m ? [m[1], m[2]] : [name, ""];
+}

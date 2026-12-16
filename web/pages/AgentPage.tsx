@@ -15,7 +15,7 @@ import { type Row, appendItem, AgentCtx, TimelineRow, groupWork, WorkGroup, Show
 import { Composer } from "./agent/composer";
 import { AgentMenu, ModeChip, AutoAcceptChip, StarButton, ModelPicker } from "./agent/controls";
 import { QueuedMessages } from "./agent/queued";
-import { SubagentsChip } from "../components/Subagents";
+import { SubagentsChip } from "./agent/subagents";
 import { cachedTimeline, loadTimeline } from "../timelineCache";
 import { lazyNamed } from "../lazy";
 

@@ -2,15 +2,10 @@ import { useEffect, useState } from "react";
 import { api, type UsageHost, type UsageProvider, type UsageWindow } from "../api";
 import { ProviderLogo } from "../components/ProviderLogo";
 import { useNow } from "../hooks";
-import { isEmptyPlan, mergeAccounts, usedOf, useUsage, type MergedHost, type MergedProvider } from "../usage";
+import { COL_LABEL, colOf, isEmptyPlan, mergeAccounts, splitName, toneOf, usedOf, useUsage, type Col, type MergedHost, type MergedProvider } from "../usage";
 import { useStored } from "../hooks";
 
 type LocalHost = UsageHost & { at: string | null; pending?: boolean };
-export type Col = "five" | "week" | "month";
-
-export const COL_LABEL: Record<Col, string> = { five: "5시간", week: "주간", month: "월간" };
-
-export const toneOf = (used: number | null) => (used == null ? "" : used >= 90 ? "bad" : used >= 70 ? "warn" : "ok");
 
 /** "3시간 뒤" / "2일 뒤", and the exact time for the tooltip. */
 function resetIn(iso: string | null | undefined, now: number): { short: string; full: string } {
@@ -30,22 +25,8 @@ const ago = (at: number | null, now: number) => {
   return m < 1 ? "방금" : m < 60 ? `${m}분 전` : `${Math.round(m / 60)}시간 전`;
 };
 
-/** Which column a limit goes in, from its label ("Session", "Gemini · 5h", "Weekly", "월간 크레딧", …). */
-export function colOf(w: UsageWindow): Col {
-  const s = `${w.id} ${w.label}`.toLowerCase();
-  if (/5\s*h|session|hour|시간/.test(s)) return "five";
-  if (/week|7\s*d|주간/.test(s)) return "week";
-  return "month";
-}
-
 /** "Gemini · Weekly" -> family "Gemini". Limits of one family share a row. */
 const familyOf = (w: UsageWindow) => (w.label.includes(" · ") ? w.label.split(" · ")[0].trim() : "");
-
-/** "Claude (someone@example.com)" -> ["Claude", "someone@example.com"] */
-export function splitName(name: string): [string, string] {
-  const m = name.match(/^(.*?)\s*\((.*)\)\s*$/);
-  return m ? [m[1], m[2]] : [name, ""];
-}
 
 type Row = { family: string; cells: Partial<Record<Col, UsageWindow>>; note?: string; noteTone?: string };
 

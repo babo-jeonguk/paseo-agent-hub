@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { DRAG_TYPE } from "./AgentCard";
-import { AgentPage } from "../pages/AgentPage";
-import { ToolPane } from "./ToolPane";
+import { DRAG_TYPE } from "../components/AgentCard";
+import { AgentPage } from "./AgentPage";
+import { ToolPane } from "../components/ToolPane";
 import { agentHref, closePaneHref, dropHref, resizeHref, type AgentRef } from "../router";
 import type { LayoutNode, Zone } from "../layout";
 

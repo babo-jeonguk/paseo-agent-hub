@@ -7,7 +7,8 @@ import { SnippetPicker } from "../../automation";
 import { useDictation } from "../../speech";
 import { originalOf, prepareImage } from "../../images";
 import { MAX_PICTURES, isPicture, skippedText, type Dropped } from "../../attach";
-import { DropOverlay, FileChips, useDraftPictures, useFileDrop, useFileUploads } from "./attach";
+import { useDraftPictures, useFileUploads } from "../../draftHooks";
+import { DropOverlay, FileChips, useFileDrop } from "./attach";
 
 export const SEND_MODES: Array<{ id: SendBehavior; label: string; detail: string }> = [
   { id: "queue", label: "끝나면 보내기", detail: "지금 작업이 끝난 뒤 이어서 전달" },
