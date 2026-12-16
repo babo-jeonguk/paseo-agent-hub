@@ -81,11 +81,19 @@ interface SubagentTimelineRaw {
 }
 
 /** The daemon calls the hub makes directly on its client. */
+/** One provider update on a host: its state and what the updater printed. */
+export interface ProviderUpdate {
+  operation: { status: "running" | "succeeded" | "failed"; message?: string };
+  output: Array<{ type: string; text: string }>;
+}
+
 export interface RawClient {
   getDaemonStatus(): Promise<DaemonStatus>;
   inspectProviderInstallation(provider: string): Promise<ProviderInstallation>;
   checkProviderUpdates(provider?: string): Promise<{ updateCheck?: UpdateCheck | null } | null>;
-  updateProvider(provider?: string): Promise<unknown>;
+  updateProvider(provider?: string): Promise<{ error?: string | null } | null>;
+  /** The provider's latest update since the daemon started (null if none): follow it by asking again. */
+  observeProviderUpdates(provider: string): { ready: Promise<{ update?: ProviderUpdate | null; error?: string | null }>; release(): Promise<void> };
   updateDaemon(): Promise<unknown>;
   restartServer(reason: string): Promise<unknown>;
   listProviderControls(args: { provider: string; cwd: string }): Promise<ProviderControls>;

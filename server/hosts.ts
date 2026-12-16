@@ -268,6 +268,16 @@ export class HostConnection {
     return true;
   }
 
+  /** Runs one of the hub's own install scripts on this host (see hostOps.runScript). */
+  runScript(script: string, options: { marker: string; timeoutMs: number; onOutput: (text: string) => void }): Promise<{ code: number | null; output: string }> {
+    return ops.runScript(this.ref(), script, options);
+  }
+
+  /** The host's own updater for a provider, followed until it is done. */
+  updateProviderAndWait(provider: string, options: { timeoutMs: number; onOutput: (text: string) => void }): Promise<string> {
+    return ops.updateProviderAndWait(this.ref(), provider, options);
+  }
+
   /** Takes the agent back to just before one of its user messages (the message and what came after are gone). */
   async rewind(agentId: string, messageId: string, mode: "conversation" | "files" | "both"): Promise<void> {
     if (!this.client) throw Object.assign(new Error("Host is not connected"), { statusCode: 503 });

@@ -106,6 +106,10 @@ export const api = {
   removeRule: (id: string) => request<void>("DELETE", `/api/auto-approve/${encodeURIComponent(id)}`),
   paseoNotes: () => request<PaseoNotes>("GET", "/api/patchnotes/paseo"),
   hostInfo: (hostId: string) => request<HostInfo>("GET", `/api/hosts/${encodeURIComponent(hostId)}/info`),
+  tools: () => request<ToolsView>("GET", "/api/tools"),
+  checkTools: (hostId?: string) => request<ToolsView>("POST", "/api/tools/check", hostId ? { hostId } : {}),
+  toolJobs: () => request<{ jobs: ToolJob[] }>("GET", "/api/tool-jobs"),
+  toolAction: (hostId: string, tool: string, kind: "install" | "update") => request<{ job: ToolJob }>("POST", `/api/hosts/${encodeURIComponent(hostId)}/tools/${encodeURIComponent(tool)}/${kind}`, {}),
   maintain: (hostId: string, action: "check" | "update-provider" | "update-daemon" | "restart", provider?: string) =>
     request<{ result: Record<string, unknown> | null }>("POST", `/api/hosts/${encodeURIComponent(hostId)}/maintain`, { action, provider }),
   settings: () => request<HubSettings>("GET", "/api/settings"),
@@ -343,6 +347,25 @@ export interface FileEntry {
   size?: number;
   modifiedAt?: string;
 }
+
+/** One tool on a host, as the AI 도구 page shows it (server/tools.ts). */
+export type ToolJob = { id: string; hostId: string; tool: string; kind: "install" | "update"; status: "running" | "succeeded" | "failed"; output: string; message: string | null; startedAt: string; finishedAt: string | null };
+export type ToolRow = {
+  id: string;
+  label: string;
+  installed: boolean;
+  version: string | null;
+  latest: string | null;
+  update: "available" | "current" | "unknown";
+  updateVia: "daemon" | "npm" | null;
+  canInstall: boolean;
+  installLine: string | null;
+  updateLine: string | null;
+  docs: string | null;
+  job: ToolJob | null;
+};
+export type HostTools = { hostId: string; label: string; online: boolean; paseo: { version: string | null; latest: string | null; behind: boolean } | null; tools: ToolRow[]; error: string | null };
+export type ToolsView = { hosts: HostTools[]; checkedAt: string | null };
 
 export type UploadedInfo = { id: string; fileName: string; mimeType: string; size: number };
 

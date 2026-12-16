@@ -17,6 +17,7 @@ import { useAutoReload } from "./version";
 import { GateError } from "./gate";
 import { installDragScroll } from "./dragScroll";
 import { Usage } from "./pages/Usage";
+import { Tools } from "./pages/Tools";
 import { FavoritesPage } from "./pages/Favorites";
 import { disablePush, enablePush, pushState, type PushState } from "./push";
 import { useMedia, useStored, usePrefs } from "./hooks";
@@ -102,6 +103,8 @@ function titleOf(route: Route): string {
       return "에이전트";
     case "usage":
       return "사용량";
+    case "tools":
+      return "AI 도구";
     case "settings":
       return "설정";
     case "patchnotes":
@@ -256,6 +259,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
             {navLink(href({ page: "usage" }), "사용량", "gauge", route.page === "usage")}
             {navLink(href({ page: "hosts" }), "호스트", "server", route.page === "hosts", offline, true)}
             {navLink(href({ page: "settings" }), "설정", "gear", route.page === "settings")}
+            {navLink(href({ page: "tools" }), "AI 도구", "download", route.page === "tools")}
             {navLink(href({ page: "patchnotes" }), "패치노트", "book", route.page === "patchnotes", newNotes ? "새" : undefined)}
           </ul>
         </nav>
@@ -321,6 +325,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           {route.page === "ideas" ? <IdeasPage id={route.id} /> : null}
           {route.page === "wiki" ? <WikiPage slug={route.slug} edit={!!route.edit} /> : null}
           {route.page === "settings" ? <Settings /> : null}
+          {route.page === "tools" ? <Tools /> : null}
           {route.page === "patchnotes" ? <PatchNotes /> : null}
           {route.page === "agent" ? <AgentPage key={`${route.hostId}:${route.agentId}`} hostId={route.hostId} agentId={route.agentId} /> : null}
         </div>

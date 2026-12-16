@@ -186,33 +186,92 @@ export async function agentStats(api: PaseoApi, agentId: string): Promise<{ mess
 }
 
 /**
- * Runs a short read-only command on the host in a throwaway Paseo terminal and returns what it printed.
- * The command prints `done` when finished, then sleeps so the output can be captured; the terminal is killed after.
+ * Opens a throwaway Paseo terminal on the host that runs `command`. Paseo needs a workspace for a
+ * terminal, but the folder can be anything that exists: a workspace's own folder may be gone, so
+ * use /tmp, or on Windows the folder of the most recently active agent.
  */
-export async function runProbe(h: HostRef, command: string, args: string[], done: string, timeoutMs: number): Promise<string> {
-  const c = h.raw;
-  // Paseo needs a workspace for a terminal, but the folder can be anything that exists. A workspace's
-  // own folder may be gone, so use /tmp, or on Windows the folder of the most recently active agent.
+async function openTerminal(h: HostRef, name: string, command: string, args: string[]): Promise<string> {
   const recent = [...h.agents.values()]
     .filter((a) => a.cwd && !a.archivedAt && a.workspaceId && h.workspaces.has(a.workspaceId))
     .sort((x, y) => String(y.updatedAt ?? "").localeCompare(String(x.updatedAt ?? "")))[0];
   const ws = (recent?.workspaceId ? h.workspaces.get(recent.workspaceId) : null) ?? [...h.workspaces.values()].find((w) => w.directory) ?? null;
-  if (!ws) throw new Error("이 호스트에 워크스페이스가 없어 조회할 수 없습니다.");
+  if (!ws) throw new Error("이 호스트에 워크스페이스가 없어 실행할 수 없습니다.");
   const cwd = h.isWindows ? (recent?.cwd ?? ws.directory) : "/tmp";
-  const r = await c.createTerminal(cwd, "agent-hub usage", undefined, { workspaceId: ws.id, command, args, size: { rows: 60, cols: 400 } });
+  const r = await h.raw.createTerminal(cwd, name, undefined, { workspaceId: ws.id, command, args, size: { rows: 60, cols: 400 } });
   const id = r?.terminal?.id;
   if (!id) throw new Error(r?.error || "터미널을 열지 못했습니다.");
+  return id;
+}
+
+/**
+ * Runs a short read-only command on the host in a throwaway Paseo terminal and returns what it printed.
+ * The command prints `done` when finished, then sleeps so the output can be captured; the terminal is killed after.
+ */
+export async function runProbe(h: HostRef, command: string, args: string[], done: string, timeoutMs: number): Promise<string> {
+  const id = await openTerminal(h, "agent-hub usage", command, args);
   try {
     const until = Date.now() + timeoutMs;
     for (;;) {
       await new Promise((res) => setTimeout(res, 1500));
-      const cap = await c.captureTerminal(id, { start: 0, stripAnsi: true });
+      const cap = await h.raw.captureTerminal(id, { start: 0, stripAnsi: true });
       const text = (cap?.lines ?? []).join("\n");
       if (text.includes(done)) return text;
       if (Date.now() > until) throw new Error("조회 시간이 초과됐습니다.");
     }
   } finally {
-    await c.killTerminal(id).catch(() => {});
+    await h.raw.killTerminal(id).catch(() => {});
+  }
+}
+
+/**
+ * Runs a script on the host in a throwaway terminal, handing back what it printed as it goes, and
+ * its exit code. The script is the hub's own (server/tools.ts), never typed by anyone. `marker` is
+ * a word the script's end prints with the exit code, so the end is known; the terminal then waits so
+ * the output can still be read.
+ */
+export async function runScript(h: HostRef, script: string, options: { marker: string; timeoutMs: number; onOutput: (text: string) => void; pollMs?: number }): Promise<{ code: number | null; output: string }> {
+  const { marker } = options;
+  const [command, args] = h.isWindows
+    ? ["powershell.exe", ["-NoLogo", "-NoProfile", "-Command", `${script}; Write-Output "${marker}:$LASTEXITCODE"; Start-Sleep 300`]]
+    : ["sh", ["-lc", `${script}\necho "${marker}:$?"\nsleep 300`]];
+  const id = await openTerminal(h, "agent-hub install", command, args);
+  const end = new RegExp(`${marker}:(-?\\d+)`);
+  try {
+    const until = Date.now() + options.timeoutMs;
+    for (;;) {
+      await new Promise((res) => setTimeout(res, options.pollMs ?? 1500));
+      const cap = await h.raw.captureTerminal(id, { start: 0, stripAnsi: true });
+      const text = (cap?.lines ?? []).join("\n");
+      const m = text.match(end);
+      const shown = text.replace(new RegExp(`.*${marker}.*`, "g"), "").trimEnd();
+      options.onOutput(shown);
+      if (m) return { code: Number(m[1]), output: shown };
+      if (Date.now() > until) return { code: null, output: shown };
+    }
+  } finally {
+    await h.raw.killTerminal(id).catch(() => {});
+  }
+}
+
+/**
+ * The host's own updater for a provider (Paseo starts it and it runs in the background): starts it,
+ * then follows it until it settles. Throws with the updater's message when it failed.
+ */
+export async function updateProviderAndWait(h: HostRef, provider: string, options: { timeoutMs: number; onOutput: (text: string) => void; pollMs?: number }): Promise<string> {
+  const started = await h.raw.updateProvider(provider);
+  if (started?.error) throw new Error(started.error);
+  const until = Date.now() + options.timeoutMs;
+  for (;;) {
+    await new Promise((res) => setTimeout(res, options.pollMs ?? 1500));
+    const sub = h.raw.observeProviderUpdates(provider);
+    const snap = await sub.ready.finally(() => void sub.release().catch(() => {}));
+    const update = snap.update;
+    if (update) {
+      options.onOutput(update.output.map((o) => o.text).join(""));
+      if (update.operation.status === "succeeded") return update.operation.message ?? "";
+      if (update.operation.status === "failed") throw new Error(update.operation.message || "업데이트하지 못했습니다.");
+    }
+    if (Date.now() > until) throw new Error("업데이트가 너무 오래 걸립니다. 호스트에서 계속 진행 중일 수 있습니다.");
   }
 }
 

@@ -100,6 +100,24 @@ if (wk) {
         await g.evaluate(() => localStorage.removeItem("agent-hub:folded-boxes"));
         await gc.close();
       });
+      if (scale === 1) await check(`${name}: AI 도구 fits the screen, its buttons are easy to tap, and the install question reads in full`, async () => {
+        const tc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const t = await tc.newPage();
+        const row = (id, label, over = {}) => ({ id, label, installed: true, version: "1.0.0", latest: "1.0.0", update: "current", updateVia: "daemon", canInstall: false, installLine: "npm install -g @mariozechner/pi-coding-agent", updateLine: null, docs: null, job: null, ...over });
+        const view = { checkedAt: null, hosts: [{ hostId: "h_x", label: "서버1", online: true, error: null, paseo: { version: "0.20.2", latest: "0.21.5", behind: true }, tools: [row("claude", "Claude Code", { version: "2.1.336", latest: "2.1.348", update: "available" }), row("pi", "Pi", { installed: false, version: null, latest: null, update: "unknown", updateVia: null, canInstall: true }), row("kiro", "Kiro", { version: null, update: "unknown", updateVia: null })] }] };
+        await t.route("**/api/tools", (r) => r.fulfill({ json: view }));
+        await t.route("**/api/tools/check", (r) => r.fulfill({ json: view }));
+        await t.goto(B + "/#/tools"); await t.waitForSelector(".tool-row-wrap");
+        await t.locator('[data-tool="pi"] button', { hasText: "설치" }).click();
+        const fit = await t.evaluate(() => {
+          const btns = [...document.querySelectorAll(".tools-host .button")].map((b) => Math.round(b.getBoundingClientRect().height));
+          const q = document.querySelector('[data-tool="pi"] .tool-confirm').getBoundingClientRect();
+          return { hscroll: document.documentElement.scrollWidth > innerWidth + 1, minButton: Math.min(...btns), askRight: Math.round(innerWidth - q.right), askLeft: Math.round(q.left) };
+        });
+        assert(!fit.hscroll && fit.minButton >= 32 && fit.askRight >= 0 && fit.askLeft >= 0, JSON.stringify(fit));
+        assert(/npm install -g @mariozechner\/pi-coding-agent/.test(await t.locator('[data-tool="pi"]').innerText()), "the whole line is readable");
+        await tc.close();
+      });
       if (agents.length && scale === 1) await check(`${name}: tapping a message you sent opens a sheet that fits the screen`, async () => {
         const mc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
         const m = await mc.newPage();

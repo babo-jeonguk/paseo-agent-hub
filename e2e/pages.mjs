@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { B, agents, api, assert, browser, check, root, sleep, storageState } from "./lib.mjs";
+import { B, agents, api, assert, browser, check, root, sleep, storageState, token } from "./lib.mjs";
 
 /** Every page opens; wiki, 자동화, patch notes, hosts, providers, 테마 색. Runs once per window size (desktop, desktop dark, phone) on the shared page `p`. */
 export default async function ({ p, w, h, label, dark }) {
   await check(`${label}: every page opens without errors`, async () => {
-    for (const route of ["#/", "#/favorites", "#/notes", "#/ideas", "#/wiki", "#/usage", "#/hosts", "#/settings", "#/new"]) {
+    for (const route of ["#/", "#/favorites", "#/notes", "#/ideas", "#/wiki", "#/usage", "#/hosts", "#/tools", "#/settings", "#/new"]) {
       await p.goto(B + "/" + route);
       await p.waitForTimeout(700);
       assert(!(await p.locator(".error-boundary, .crash").count()), `${route} crashed`);
@@ -95,20 +95,89 @@ export default async function ({ p, w, h, label, dark }) {
     });
   }
   if (agents.length) {
-    if (w > 900 && !dark) await check(`${label}: hosts page can check every host's versions`, async () => {
+    if (w > 900 && !dark) await check(`${label}: AI 도구 lists each host's tools, asks before installing, follows the job to its end and then shows the tool as installed`, async () => {
       const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
-      await v.route("**/api/patchnotes/paseo", (r) => r.fulfill({ json: { latest: "9.9.9", releases: [], fetchedAt: null, stale: false, error: null } }));
-      await v.route("**/api/hosts/*/info", (r) => r.fulfill({ json: { version: "1.0.0", startedAt: null, relay: false, tailscale: null, providers: [{ provider: "codex", available: true, version: "1.2.3", canUpdate: true }] } }));
-      await v.route("**/api/hosts/*/maintain", (r) => r.fulfill({ json: { result: { status: "available", versions: ["1.3.0"] } } }));
+      const host = { hostId: "h_x", label: "서버1", online: true, paseo: { version: "0.20.2", latest: "0.21.5", behind: true }, error: null };
+      const row = (id, label, over = {}) => ({ id, label, installed: true, version: "1.0.0", latest: "1.0.0", update: "current", updateVia: "daemon", canInstall: false, installLine: `npm install -g ${id}`, updateLine: "호스트의 업데이트 기능으로", docs: null, job: null, ...over });
+      let piInstalled = false, codexUpdated = false;
+      const asked = [];
+      let polls = 0;
+      const job = (over) => ({ id: "j1", hostId: "h_x", tool: "pi", kind: "install", status: "running", output: "", message: null, startedAt: new Date().toISOString(), finishedAt: null, ...over });
+      const viewNow = () => ({ checkedAt: new Date().toISOString(), hosts: [{ ...host, tools: [
+        row("claude", "Claude Code", { version: "2.1.348", latest: "2.1.348" }),
+        row("codex", "Codex", codexUpdated ? { version: "0.178.0", latest: "0.178.0" } : { version: "0.174.0", latest: "0.178.0", update: "available" }),
+        piInstalled ? row("pi", "Pi", { version: "0.73.1", latest: "0.73.1", updateVia: "daemon" }) : row("pi", "Pi", { installed: false, version: null, latest: null, update: "unknown", updateVia: null, canInstall: true, installLine: "npm install -g @mariozechner/pi-coding-agent" }),
+        row("kiro", "Kiro", { version: null, latest: null, update: "unknown", updateVia: null, installLine: null, updateLine: null }),
+      ] }] });
+      await v.route("**/api/tools", (r) => r.fulfill({ json: viewNow() }));
+      await v.route("**/api/tools/check", (r) => r.fulfill({ json: viewNow() }));
+      let busyOnce = false;
+      await v.route("**/api/hosts/*/tools/*/*", async (r) => {
+        const [, , , , , tool, kind] = new URL(r.request().url()).pathname.split("/");
+        if (busyOnce) return (busyOnce = false), r.fulfill({ status: 409, json: { error: "이 호스트에서 pi 설치가 진행 중입니다. 끝난 뒤에 해 주세요.", code: "tool_busy", detail: null } });
+        asked.push(`${kind}:${tool}`);
+        return r.fulfill({ json: { job: job({ tool, kind }) } });
+      });
+      await v.route("**/api/tool-jobs", (r) => {
+        polls++;
+        const tool = asked.at(-1)?.split(":")[1] ?? "pi", kind = asked.at(-1)?.split(":")[0] ?? "install";
+        if (polls < 2) return r.fulfill({ json: { jobs: [job({ tool, kind, output: "$ npm install -g pkg\nadded 1 package" })] } });
+        piInstalled = piInstalled || tool === "pi"; codexUpdated = codexUpdated || tool === "codex";
+        return r.fulfill({ json: { jobs: [job({ tool, kind, status: "succeeded", message: kind === "install" ? "설치했습니다." : "업데이트했습니다.", output: "$ npm install -g pkg\nadded 1 package", finishedAt: new Date().toISOString() })] } });
+      });
       await v.goto(B + "/"); await v.waitForSelector(".app-shell");
-      await v.goto(B + "/#/hosts"); await v.waitForSelector(".host-updates");
-      const btn = v.getByRole("button", { name: "전체 확인" });
-      await btn.waitFor(); await v.waitForFunction(() => !document.querySelector(".host-updates button[disabled]"), null, { timeout: 15_000 });
-      await btn.click();
-      await v.waitForSelector(".host-updates-row");
-      const text = await v.locator(".host-updates").innerText();
-      assert(/Paseo v1\.0\.0/.test(text) && /→ v9\.9\.9/.test(text) && /codex/.test(text) && /→ 1\.3\.0/.test(text), text);
+      // The menu: AI 도구 sits right above 패치노트.
+      const nav = await v.locator("nav .hk-nav__item").allInnerTexts();
+      const at = nav.findIndex((t) => t.includes("AI 도구"));
+      assert(at >= 0 && nav[at + 1].includes("패치노트"), `nav: ${nav.join(" | ")}`);
+      await v.locator("nav .hk-nav__item", { hasText: "AI 도구" }).click();
+      await v.waitForSelector(".tool-row-wrap");
+      const text = await v.locator(".tools-host").innerText();
+      assert(/서버1/.test(text) && /Paseo[\s\S]*v0\.20\.2[\s\S]*v0\.21\.5/.test(text) && /Codex[\s\S]*v0\.174\.0[\s\S]*v0\.178\.0/.test(text) && /설치 안 됨/.test(text), text);
+      // Asked first, with the line that would run; cancelling runs nothing.
+      await v.locator('[data-tool="pi"] button', { hasText: "설치" }).click();
+      assert(/서버1에서 실행: npm install -g @mariozechner\/pi-coding-agent/.test(await v.locator('[data-tool="pi"]').innerText()), "the line is shown before it runs");
+      await v.locator('[data-tool="pi"] button', { hasText: "취소" }).click();
+      assert(asked.length === 0, "cancel runs nothing");
+      await v.locator('[data-tool="pi"] button', { hasText: "설치" }).click();
+      await v.locator('[data-tool="pi"] button', { hasText: "실행" }).click();
+      await v.waitForSelector('[data-tool="pi"] .tool-doing');
+      await v.waitForFunction(() => /added 1 package/.test(document.querySelector('[data-tool="pi"] .tool-output')?.textContent ?? ""), null, { timeout: 8000 });
+      assert(/install:pi/.test(asked.join()), `asked: ${asked}`);
+      // It ends: the row says installed (the hosts are read again), the log says how it went.
+      await v.waitForFunction(() => /v0\.73\.1/.test(document.querySelector('[data-tool="pi"]')?.textContent ?? ""), null, { timeout: 12_000 });
+      assert((await v.locator('[data-tool="pi"] button', { hasText: "설치" }).count()) === 0, "no install button once it is installed");
+      assert(/설치했습니다/.test(await v.locator('[data-tool="pi"]').innerText()), "the result is shown");
+      // An update, and the reason when the host is busy.
+      polls = 0;
+      busyOnce = true;
+      await v.locator('[data-tool="codex"] button', { hasText: "업데이트" }).click();
+      await v.locator('[data-tool="codex"] button', { hasText: "실행" }).click();
+      await v.waitForSelector(".tools-error");
+      assert(/진행 중입니다/.test(await v.locator(".tools-error").innerText()), "the reason is shown when the host is busy");
+      await v.locator('[data-tool="codex"] button', { hasText: "업데이트" }).click();
+      assert(/호스트의 업데이트 기능으로 업데이트합니다/.test(await v.locator('[data-tool="codex"]').innerText()), "says how it is updated");
+      await v.locator('[data-tool="codex"] button', { hasText: "실행" }).click();
+      await v.waitForFunction(() => /v0\.178\.0/.test(document.querySelector('[data-tool="codex"]')?.textContent ?? "") && !/→/.test(document.querySelector('[data-tool="codex"]')?.textContent ?? ""), null, { timeout: 12_000 });
+      assert(/update:codex/.test(asked.join()), `asked: ${asked}`);
       await v.close();
+    });
+    if (agents.length && w > 900 && !dark) await check(`${label}: AI 도구 on the real hub: the hosts' tools, and what cannot be done is refused`, async () => {
+      const get = async (path) => (await fetch(B + path, { headers: { authorization: `Bearer ${token}` } })).json();
+      const view = await get("/api/tools");
+      const host = view.hosts.find((x) => x.hostId === agents[0].hostId);
+      assert(host?.online && host.paseo?.version && host.tools.length > 0, JSON.stringify(view).slice(0, 300));
+      const kiro = host.tools.find((t) => t.id === "kiro");
+      assert(kiro?.installed && !kiro.canInstall && kiro.updateVia === null, "Kiro is shown, and the hub cannot install or update it");
+      assert(host.tools.every((t) => t.label && typeof t.installed === "boolean"), "every row has a name and a state");
+      const post = (path) => fetch(B + path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" });
+      const base = `/api/hosts/${agents[0].hostId}/tools`;
+      const noInstall = await post(`${base}/kiro/install`);
+      assert(noInstall.status === 400 || noInstall.status === 409, `kiro install: ${noInstall.status}`);
+      assert((await post(`${base}/kiro/update`)).status === 400, "kiro update is not something the hub can do");
+      assert((await post(`${base}/not-a-tool/update`)).status === 404, "an unknown tool");
+      assert((await post(`/api/hosts/h_nope/tools/codex/update`)).status === 409, "a host that is not connected");
+      assert((await fetch(B + "/api/tools")).status === 401, "signed in only");
     });
   }
   if (agents.length) {

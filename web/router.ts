@@ -21,6 +21,7 @@ export type Route =
   | { page: "hosts" }
   | { page: "new" }
   | { page: "usage" }
+  | { page: "tools" }
   | { page: "settings" }
   | { page: "patchnotes" }
   | { page: "favorites" }
@@ -35,6 +36,7 @@ function parse(hash: string): Route {
   if (parts[0] === "hosts") return { page: "hosts" };
   if (parts[0] === "new") return { page: "new" };
   if (parts[0] === "usage") return { page: "usage" };
+  if (parts[0] === "tools") return { page: "tools" };
   if (parts[0] === "settings") return { page: "settings" };
   if (parts[0] === "patchnotes") return { page: "patchnotes" };
   if (parts[0] === "favorites") return { page: "favorites" };
@@ -59,6 +61,8 @@ export function href(route: Route | { page: "dashboard"; view?: View; open?: Age
       return "#/new";
     case "usage":
       return "#/usage";
+    case "tools":
+      return "#/tools";
     case "settings":
       return "#/settings";
     case "patchnotes":

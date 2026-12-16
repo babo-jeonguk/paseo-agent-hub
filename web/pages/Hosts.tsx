@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { useLive } from "../live";
 import { type Host } from "../types";
-import { HostUpdates } from "./HostUpdates";
+import { href } from "../router";
 import { DirectForm, LinkForm, PasswordInput, PasswordPrompt, isAuth } from "./hosts/Forms";
 import { HostAdmin, HostHealthLine } from "./hosts/HostAdmin";
 
@@ -32,7 +32,11 @@ export function Hosts() {
         ) : null}
       </div>
 
-      {hosts.length ? <HostUpdates /> : null}
+      {hosts.length ? (
+        <p className="muted small hosts-tools-link">
+          Paseo와 AI 도구의 업데이트·설치는 <a href={href({ page: "tools" })}>AI 도구</a>에서 합니다.
+        </p>
+      ) : null}
 
       {adding === "menu" ? (
         <div className="panel">

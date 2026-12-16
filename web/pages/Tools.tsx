@@ -1,0 +1,257 @@
+/**
+ * AI 도구: for each host, which AI tools (Claude Code, Codex, …) it has, whether there is a newer
+ * version, and a button to install or update one. The hub runs only the commands it shows here
+ * (server/tools.ts); installing asks first.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, type HostTools, type ToolJob, type ToolRow, type ToolsView } from "../api";
+
+type Ask = { key: string; text: string; run: () => void };
+const keyOf = (hostId: string, tool: string) => `${hostId}:${tool}`;
+
+export function Tools() {
+  const [view, setView] = useState<ToolsView | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** The jobs the page knows about, newest state; a row shows the one for its host and tool. */
+  const [jobs, setJobs] = useState<Map<string, ToolJob>>(new Map());
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [bulk, setBulk] = useState<{ hostId: string; done: number; total: number } | null>(null);
+  const alive = useRef(true);
+  useEffect(() => () => void (alive.current = false), []);
+
+  const merge = (list: ToolJob[]) =>
+    setJobs((old) => {
+      const next = new Map(old);
+      // Newest first, so the first one seen for a tool is its latest.
+      const seen = new Set<string>();
+      for (const j of list) {
+        const k = keyOf(j.hostId, j.tool);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        next.set(k, j);
+      }
+      return next;
+    });
+  const load = useCallback(async () => {
+    const v = await api.tools();
+    if (!alive.current) return;
+    setView(v);
+    merge(v.hosts.flatMap((h) => h.tools.flatMap((t) => (t.job ? [t.job] : []))));
+  }, []);
+  const check = useCallback(async (hostId?: string) => {
+    setChecking(true);
+    setError(null);
+    try {
+      const v = await api.checkTools(hostId);
+      if (!alive.current) return;
+      setView(v);
+      merge(v.hosts.flatMap((h) => h.tools.flatMap((t) => (t.job ? [t.job] : []))));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      if (alive.current) setChecking(false);
+    }
+  }, []);
+
+  // What the hosts have comes first (fast); then they are asked about newer versions.
+  useEffect(() => {
+    void load()
+      .catch((e) => setError((e as Error).message))
+      .then(() => check());
+  }, [load, check]);
+
+  // While something is installing, look at the jobs now and then; when one ends, read the hosts again.
+  const running = [...jobs.values()].some((j) => j.status === "running");
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => {
+      void api
+        .toolJobs()
+        .then(({ jobs: list }) => {
+          if (!alive.current) return;
+          const before = new Set([...jobs.values()].filter((j) => j.status === "running").map((j) => j.id));
+          merge(list);
+          if (list.some((j) => before.has(j.id) && j.status !== "running")) void load().catch(() => undefined);
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => clearInterval(t);
+  }, [running, jobs, load]);
+
+  const start = async (hostId: string, tool: string, kind: "install" | "update") => {
+    setAsk(null);
+    setError(null);
+    try {
+      const { job } = await api.toolAction(hostId, tool, kind);
+      merge([job]);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  /** One after another: the host can only do one at a time. */
+  const updateAll = async (host: HostTools) => {
+    const todo = host.tools.filter((t) => t.update === "available" && t.updateVia);
+    setAsk(null);
+    setBulk({ hostId: host.hostId, done: 0, total: todo.length });
+    for (const [i, t] of todo.entries()) {
+      try {
+        const { job } = await api.toolAction(host.hostId, t.id, "update");
+        merge([job]);
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 1500));
+          const { jobs: list } = await api.toolJobs();
+          merge(list);
+          if (list.find((j) => j.id === job.id)?.status !== "running") break;
+        }
+      } catch (e) {
+        setError((e as Error).message);
+        break;
+      }
+      if (!alive.current) return;
+      setBulk({ hostId: host.hostId, done: i + 1, total: todo.length });
+    }
+    setBulk(null);
+    await load().catch(() => undefined);
+  };
+
+  const updates = (view?.hosts ?? []).reduce((n, h) => n + h.tools.filter((t) => t.update === "available").length + (h.paseo?.behind ? 1 : 0), 0);
+
+  return (
+    <div className="page narrow tools-page">
+      <div className="page-header">
+        <h1 className="hk-visually-hidden">AI 도구</h1>
+      </div>
+      <div className="tools-bar">
+        <span className="muted small">{!view ? "불러오는 중…" : checking ? "새 버전을 확인하는 중…" : updates ? `새 버전 ${updates}개` : view.checkedAt ? "모두 최신입니다" : ""}</span>
+        <span className="spacer" />
+        <button type="button" className="button small" disabled={checking || !view} onClick={() => void check()}>
+          {checking ? "확인 중…" : "새 버전 확인"}
+        </button>
+      </div>
+      {error ? <div className="error small tools-error">{error}</div> : null}
+      {view?.hosts.map((host) => (
+        <section key={host.hostId} className={`panel tools-host ${host.online ? "" : "offline"}`} aria-label={host.label}>
+          <div className="tools-host-head">
+            <strong>{host.label}</strong>
+            {!host.online ? <span className="muted small">오프라인</span> : null}
+            {host.error ? <span className="error small">{host.error}</span> : null}
+            <span className="spacer" />
+            {host.online && host.tools.some((t) => t.update === "available" && t.updateVia) ? (
+              bulk?.hostId === host.hostId ? (
+                <span className="small muted">모두 업데이트하는 중 {bulk.done}/{bulk.total}</span>
+              ) : ask?.key === `all:${host.hostId}` ? (
+                <ConfirmLine ask={ask} onCancel={() => setAsk(null)} />
+              ) : (
+                <button
+                  type="button"
+                  className="button small"
+                  disabled={running || !!bulk}
+                  onClick={() => setAsk({ key: `all:${host.hostId}`, text: "새 버전이 있는 도구를 차례로 모두 업데이트합니다.", run: () => void updateAll(host) })}
+                >
+                  새 버전 모두 업데이트
+                </button>
+              )
+            ) : null}
+          </div>
+          {host.paseo ? (
+            <div className="tool-row">
+              <span className="tool-name">Paseo</span>
+              <span className="tool-ver muted small">v{host.paseo.version ?? "?"}</span>
+              {host.paseo.behind ? <span className="tool-new small">→ v{host.paseo.latest}</span> : <span className="muted small">{host.paseo.latest ? "최신" : ""}</span>}
+              <span className="spacer" />
+              {host.paseo.behind ? (
+                ask?.key === `paseo:${host.hostId}` ? (
+                  <ConfirmLine ask={ask} onCancel={() => setAsk(null)} />
+                ) : (
+                  <button type="button" className="button small" disabled={running} onClick={() => setAsk({ key: `paseo:${host.hostId}`, text: "Paseo를 업데이트하면 잠시 끊깁니다.", run: () => void api.maintain(host.hostId, "update-daemon").then(() => void check(host.hostId)).catch((e) => setError((e as Error).message)) })}>
+                    업데이트
+                  </button>
+                )
+              ) : null}
+            </div>
+          ) : null}
+          {host.tools.map((t) => (
+            <ToolLine key={t.id} host={host} tool={t} job={jobs.get(keyOf(host.hostId, t.id)) ?? t.job} ask={ask} setAsk={setAsk} start={start} busy={running || !!bulk} />
+          ))}
+        </section>
+      ))}
+      {view && !view.hosts.length ? <p className="muted center">연결된 호스트가 없습니다.</p> : null}
+      <p className="muted small tools-note">설치는 호스트에서 npm으로 합니다(호스트에 Node.js가 있어야 합니다). 한 호스트에서는 한 번에 하나씩 합니다.</p>
+    </div>
+  );
+}
+
+function ConfirmLine({ ask, onCancel }: { ask: Ask; onCancel: () => void }) {
+  return (
+    <span className="tool-confirm small">
+      <span>{ask.text}</span>
+      <button type="button" className="button small danger" onClick={ask.run}>
+        실행
+      </button>
+      <button type="button" className="button small" onClick={onCancel}>
+        취소
+      </button>
+    </span>
+  );
+}
+
+function ToolLine({ host, tool: t, job, ask, setAsk, start, busy }: { host: HostTools; tool: ToolRow; job: ToolJob | null; ask: Ask | null; setAsk: (a: Ask | null) => void; start: (hostId: string, tool: string, kind: "install" | "update") => Promise<void>; busy: boolean }) {
+  const key = keyOf(host.hostId, t.id);
+  const doing = job?.status === "running";
+  const recent = job && job.status !== "running" && Date.now() - Date.parse(job.finishedAt ?? job.startedAt) < 30 * 60_000 ? job : null;
+  const log = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [job?.output]);
+  const action = (kind: "install" | "update") =>
+    setAsk({
+      key,
+      text: kind === "install" ? `${host.label}에서 실행: ${t.installLine}` : t.updateVia === "daemon" ? `${host.label}의 ${t.label}를 호스트의 업데이트 기능으로 업데이트합니다.` : `${host.label}에서 실행: ${t.updateLine}`,
+      run: () => void start(host.hostId, t.id, kind),
+    });
+  return (
+    <div className={`tool-row-wrap ${doing ? "doing" : ""}`} data-tool={t.id}>
+      <div className="tool-row">
+        <span className="tool-name">{t.label}</span>
+        {t.installed ? (
+          <>
+            <span className="tool-ver muted small">{t.version ? `v${t.version}` : "설치됨"}</span>
+            {t.update === "available" ? <span className="tool-new small">→ v{t.latest ?? "새 버전"}</span> : t.update === "current" ? <span className="muted small">최신</span> : null}
+          </>
+        ) : (
+          <span className="muted small">설치 안 됨</span>
+        )}
+        <span className="spacer" />
+        {!host.online ? null : doing ? (
+          <span className="small tool-doing">{job?.kind === "install" ? "설치하는 중…" : "업데이트하는 중…"}</span>
+        ) : ask?.key === key ? (
+          <ConfirmLine ask={ask} onCancel={() => setAsk(null)} />
+        ) : !t.installed && t.canInstall ? (
+          <button type="button" className="button small primary" disabled={busy} onClick={() => action("install")}>
+            설치
+          </button>
+        ) : t.installed && t.update === "available" && t.updateVia ? (
+          <button type="button" className="button small primary" disabled={busy} onClick={() => action("update")}>
+            업데이트
+          </button>
+        ) : !t.installed && t.docs ? (
+          <a className="small" href={t.docs} target="_blank" rel="noopener noreferrer">
+            설치 방법
+          </a>
+        ) : t.installed && t.update === "available" ? (
+          <span className="muted small">허브에서 업데이트할 수 없음</span>
+        ) : null}
+      </div>
+      {doing || (recent && recent.status === "failed") || (recent && recent.output) ? (
+        <details className={`tool-log ${recent?.status === "failed" ? "failed" : ""}`} open={doing || recent?.status === "failed"}>
+          <summary className="small">
+            {doing ? "진행 상황" : recent?.status === "failed" ? <span className="error">실패: {recent.message}</span> : <span className="ok-text">{recent?.message ?? "끝났습니다"}</span>}
+          </summary>
+          <pre ref={log} className="tool-output">{(job?.output ?? "").trim() || "…"}</pre>
+        </details>
+      ) : null}
+    </div>
+  );
+}

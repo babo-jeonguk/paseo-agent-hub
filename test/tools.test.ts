@@ -1,0 +1,180 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { TOOLS, buildRows, installCommand, updateCommand, versionOf, type CheckResult, type JobView } from "../server/tools.ts";
+import { ToolJobs } from "../server/toolJobs.ts";
+import { NpmLatest } from "../server/toolVersions.ts";
+import { runScript, updateProviderAndWait } from "../server/hostOps.ts";
+import { npmScript } from "../server/routes/tools.ts";
+import type { HostRef } from "../server/paseoShapes.ts";
+
+const p = (provider: string, available: boolean, version: string | null = null, canUpdate = false) => ({ provider, available, version, canUpdate });
+
+test("a version is found in whatever the tool prints", () => {
+  assert.equal(versionOf("v2.4.2"), "2.4.2");
+  assert.equal(versionOf("2.1.336 (Claude Code)"), "2.1.336");
+  assert.equal(versionOf("codex-cli 0.174.0"), "0.174.0");
+  assert.equal(versionOf("1.5.32-beta.1"), "1.5.32-beta.1");
+  assert.equal(versionOf(null), null);
+  assert.equal(versionOf("unknown"), null);
+});
+
+test("the commands that are run are fixed text with a package name from the catalog", () => {
+  for (const t of TOOLS) {
+    assert.match(t.npm, /^(@[a-z0-9-]+\/)?[a-z0-9-]+$/, `${t.id}: a plain package name`);
+    assert.equal(installCommand(t), `npm install -g ${t.npm}`);
+    assert.equal(updateCommand(t), `npm install -g ${t.npm}@latest`);
+  }
+  assert.equal(new Set(TOOLS.map((t) => t.id)).size, TOOLS.length);
+});
+
+test("the rows of a host: the tools the hub knows first, what is missing can be installed, what is newer can be updated", () => {
+  const checks = new Map<string, CheckResult>([["codex", { status: "available", versions: ["0.178.0"] }], ["claude", { status: "current" }]]);
+  const rows = buildRows(
+    [p("kiro", true), p("codex", true, "0.174.0", true), p("pi", false), p("claude", true, "2.1.348 (Claude Code)", true), p("qwen-code", true, "0.30.0"), p("grok", false)],
+    checks,
+    new Map([["@qwen-code/qwen-code", "0.30.3"]]),
+    new Map(),
+  );
+  assert.deepEqual(rows.map((r) => r.id), ["claude", "codex", "pi", "qwen-code", "grok", "kiro"], "catalog order, then the rest by name");
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.deepEqual([by.codex.update, by.codex.latest, by.codex.updateVia], ["available", "0.178.0", "daemon"], "the host's own check");
+  assert.deepEqual([by.claude.update, by.claude.latest], ["current", "2.1.348"]);
+  assert.deepEqual([by.pi.installed, by.pi.canInstall, by.pi.installLine], [false, true, "npm install -g @mariozechner/pi-coding-agent"]);
+  assert.deepEqual([by["qwen-code"].update, by["qwen-code"].latest, by["qwen-code"].updateVia, by["qwen-code"].updateLine], ["available", "0.30.3", "npm", "npm install -g @qwen-code/qwen-code@latest"], "npm's newest when the host cannot say");
+  assert.deepEqual([by.kiro.canInstall, by.kiro.updateVia, by.kiro.docs], [false, null, null], "the hub cannot install or update what it has no command for");
+  assert.deepEqual([by.grok.installed, by.grok.canInstall], [false, false]);
+});
+
+test("a newer version somewhere else does not make an unknown or newer one look old", () => {
+  const rows = buildRows([p("opencode", true, "v2.4.2", false), p("claude", true, "2.1.336", true), p("codex", true, null, false)], new Map([["claude", { status: "error" }]]), new Map([["opencode-ai", "1.19.6"], ["@openai/codex", "0.178.0"]]), new Map());
+  const by = Object.fromEntries(rows.map((r) => [r.id, r]));
+  assert.equal(by.opencode.update, "current", "2.4.2 is not older than 1.19.6");
+  assert.equal(by.claude.update, "unknown", "a failed check says nothing");
+  assert.equal(by.codex.update, "unknown", "no version, no comparison");
+});
+
+const view = (over: Partial<JobView>): JobView => ({ id: "j", hostId: "h", tool: "codex", kind: "update", status: "running", output: "", message: null, startedAt: "t", finishedAt: null, ...over });
+
+test("one install or update at a time on a host; the job keeps what it printed and how it ended", async () => {
+  const jobs = new ToolJobs();
+  let finish!: (m?: string) => void, fail!: (e: Error) => void;
+  const first = jobs.start({ hostId: "h1", tool: "codex", kind: "install", run: (out) => (out("줄 1"), new Promise((res, rej) => ((finish = res), (fail = rej)))) });
+  assert.equal(first.status, "running");
+  assert.equal(first.output, "줄 1");
+  assert.throws(() => jobs.start({ hostId: "h1", tool: "claude", kind: "update", run: async () => {} }), (e: Error & { statusCode?: number }) => e.statusCode === 409 && /codex 설치가 진행 중/.test(e.message));
+  // Another host is free.
+  const other = jobs.start({ hostId: "h2", tool: "codex", kind: "update", run: async () => "됐습니다" });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([other.status, other.message], ["succeeded", "됐습니다"]);
+  finish("설치했습니다.");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([first.status, first.message, first.finishedAt !== null], ["succeeded", "설치했습니다.", true]);
+  // Free again: a failure is kept with its reason.
+  const failing = jobs.start({ hostId: "h1", tool: "claude", kind: "update", run: async () => { throw new Error("권한이 없습니다"); } });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual([failing.status, failing.message], ["failed", "권한이 없습니다"]);
+  void fail;
+  assert.deepEqual([...jobs.latestOf("h1").keys()].sort(), ["claude", "codex"]);
+  assert.equal(jobs.latestOf("h1").get("claude")?.status, "failed");
+  assert.equal(jobs.get(first.id)?.tool, "codex");
+});
+
+test("a job's output is its end, and old finished jobs are forgotten", async () => {
+  let now = 1_000_000;
+  const jobs = new ToolJobs(() => now);
+  const j = jobs.start({ hostId: "h", tool: "codex", kind: "install", run: async (out) => void out("x".repeat(30_000) + "끝") });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(j.output.length <= 12_002 && j.output.endsWith("끝") && j.output.startsWith("…"));
+  now += 7 * 3_600_000;
+  jobs.start({ hostId: "h", tool: "claude", kind: "update", run: async () => {} });
+  assert.equal(jobs.get(j.id), undefined, "after 6 hours");
+});
+
+test("npm's newest version is remembered, a failure only briefly", async () => {
+  let now = 0;
+  const asked: string[] = [];
+  let answer: unknown = { version: "0.178.0" };
+  const npm = new NpmLatest(async (url) => { asked.push(url); if (answer instanceof Error) throw answer; return answer; }, () => now);
+  assert.equal(await npm.get("@openai/codex"), "0.178.0");
+  assert.equal(asked[0], "https://registry.npmjs.org/@openai%2Fcodex/latest", "a scoped name is encoded");
+  assert.equal(await npm.get("@openai/codex"), "0.178.0");
+  assert.equal(asked.length, 1, "remembered");
+  assert.equal(npm.peek("@openai/codex"), "0.178.0");
+  now += 16 * 60_000;
+  answer = new Error("offline");
+  assert.equal(await npm.get("@openai/codex"), null, "gone when it cannot be asked again");
+  answer = { version: "0.179.0" };
+  assert.equal(await npm.get("@openai/codex"), null, "a failure is remembered for a minute");
+  now += 61_000;
+  assert.equal(await npm.get("@openai/codex"), "0.179.0");
+});
+
+test("the install script looks for npm first and says so when it is missing, and prints the line it runs", () => {
+  const sh = npmScript("npm install -g @openai/codex", false);
+  assert.match(sh, /command -v npm/);
+  assert.match(sh, /npm을 찾지 못했습니다/);
+  assert.match(sh, /npm install -g @openai\/codex 2>&1/);
+  assert.match(sh, /nvm\.sh/, "nvm's Node is looked for too");
+  const ps = npmScript("npm install -g @openai/codex", true);
+  assert.match(ps, /Get-Command npm/);
+  assert.match(ps, /exit 127/);
+});
+
+/** A host whose terminal prints what the test says, one step per poll. */
+function fakeHost(steps: string[][], isWindows = false) {
+  const created: Array<{ command: string; args: string[] }> = [];
+  let polls = 0;
+  let killed = 0;
+  const host = {
+    isWindows,
+    agents: new Map(),
+    workspaces: new Map([["w1", { id: "w1", directory: "/srv" }]]),
+    raw: {
+      createTerminal: async (_cwd: string, _name: string, _shell: undefined, o: { command: string; args: string[] }) => (created.push({ command: o.command, args: o.args }), { terminal: { id: "t1" } }),
+      captureTerminal: async () => ({ lines: steps[Math.min(polls++, steps.length - 1)] }),
+      killTerminal: async () => void killed++,
+    },
+  } as unknown as HostRef;
+  return { host, created, killed: () => killed };
+}
+
+test("a script on a host: output as it comes, the exit code from the marker, the terminal closed after", async () => {
+  const { host, created, killed } = fakeHost([["$ npm install -g x"], ["$ npm install -g x", "added 1 package", "__HUB_M__:0"]]);
+  const seen: string[] = [];
+  const r = await runScript(host, "echo hi", { marker: "__HUB_M__", timeoutMs: 5000, pollMs: 1, onOutput: (t) => seen.push(t) });
+  assert.deepEqual([r.code, r.output], [0, "$ npm install -g x\nadded 1 package"], "the marker line is not shown");
+  assert.deepEqual(seen, ["$ npm install -g x", "$ npm install -g x\nadded 1 package"]);
+  assert.equal(created[0].command, "sh");
+  assert.match(created[0].args[1], /echo hi\necho "__HUB_M__:\$\?"\nsleep 300/);
+  assert.equal(killed(), 1);
+  const failed = await runScript(fakeHost([["npm ERR! EACCES", "__HUB_M__:243"]]).host, "x", { marker: "__HUB_M__", timeoutMs: 5000, pollMs: 1, onOutput: () => {} });
+  assert.equal(failed.code, 243);
+});
+
+test("on Windows the script runs in PowerShell, and a script that never ends is given up on", async () => {
+  const win = fakeHost([["working"]], true);
+  const r = await runScript(win.host, "npm install -g x", { marker: "__HUB_W__", timeoutMs: 20, pollMs: 5, onOutput: () => {} });
+  assert.equal(r.code, null);
+  assert.equal(win.created[0].command, "powershell.exe");
+  assert.match(win.created[0].args[3], /npm install -g x; Write-Output "__HUB_W__:\$LASTEXITCODE"; Start-Sleep 300/);
+  assert.equal(win.killed(), 1, "the terminal is closed even then");
+});
+
+test("the host's own updater is followed until it settles, and its failure message is the error", async () => {
+  const snaps = [
+    { update: { operation: { status: "running" }, output: [{ type: "stdout", text: "Updating…\n" }] } },
+    { update: { operation: { status: "running" }, output: [{ type: "stdout", text: "Updating…\n" }, { type: "stdout", text: "50%\n" }] } },
+    { update: { operation: { status: "succeeded", message: "Codex 0.178.0" }, output: [{ type: "stdout", text: "done\n" }] } },
+  ];
+  let i = 0;
+  const started: string[] = [];
+  const host = { raw: { updateProvider: async (p: string) => (started.push(p), { error: null }), observeProviderUpdates: () => ({ ready: Promise.resolve(snaps[Math.min(i++, snaps.length - 1)]), release: async () => {} }) } } as unknown as HostRef;
+  const out: string[] = [];
+  assert.equal(await updateProviderAndWait(host, "codex", { timeoutMs: 5000, pollMs: 1, onOutput: (t) => out.push(t) }), "Codex 0.178.0");
+  assert.deepEqual(started, ["codex"], "started once, only followed after that");
+  assert.deepEqual(out, ["Updating…\n", "Updating…\n50%\n", "done\n"]);
+  const bad = { raw: { updateProvider: async () => ({ error: null }), observeProviderUpdates: () => ({ ready: Promise.resolve({ update: { operation: { status: "failed", message: "EACCES: permission denied" }, output: [] } }), release: async () => {} }) } } as unknown as HostRef;
+  await assert.rejects(updateProviderAndWait(bad, "codex", { timeoutMs: 5000, pollMs: 1, onOutput: () => {} }), /EACCES/);
+  const refused = { raw: { updateProvider: async () => ({ error: "Provider codex cannot update itself" }) } } as unknown as HostRef;
+  await assert.rejects(updateProviderAndWait(refused, "codex", { timeoutMs: 5000, pollMs: 1, onOutput: () => {} }), /cannot update itself/);
+});

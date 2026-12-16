@@ -16,6 +16,7 @@ const PATHS: Record<string, string> = {
   "chevron-left": "M15 18l-6-6 6-6",
   users: "M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6",
   server: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
+  download: "M12 4v11M7 11l5 5 5-5M5 20h14",
   logout: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10",
 };
 
