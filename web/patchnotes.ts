@@ -12,6 +12,12 @@ interface HubNote {
 
 export const HUB_NOTES: HubNote[] = [
   {
+    version: "0.15.1",
+    date: "2026-12-16",
+    title: "즐겨찾기에 호스트 이름",
+    items: ["호스트가 둘 이상이면 즐겨찾기 에이전트마다 그 호스트 이름이 작게 붙음 (오른쪽 아래 즐겨찾기 창, 즐겨찾기 페이지). 폰에서는 제목 아래 줄에 나옴"],
+  },
+  {
     version: "0.15.0",
     date: "2026-12-16",
     title: "AI 도구 설치·업데이트",

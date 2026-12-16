@@ -79,7 +79,11 @@ export function FavoritesPage() {
                   </button>
                   <a className={`fav-row b-${b}`} href={agentHref({ hostId: a.hostId, agentId: a.id }, undefined, "replace")}>
                     <ProviderLogo provider={a.provider} size={16} />
-                    <span className="fav-title">{a.title || "(제목 없음)"}</span>
+                    <span className="fav-title">
+                      <span className="fav-title-text">{a.title || "(제목 없음)"}</span>
+                      {/* Narrow screens have no host column: it goes after the title. */}
+                      {hostLabel.size > 1 ? <span className="fav-host-inline">{hostLabel.get(a.hostId)}</span> : null}
+                    </span>
                     <span className={`pill ${quotaLabel(a) ? "error" : b}`} title={quotaLabel(a) ? a.quota?.message : undefined}>
                       <i className={`dot ${quotaLabel(a) ? "error" : b}`} />
                       {statusLabel(a)}

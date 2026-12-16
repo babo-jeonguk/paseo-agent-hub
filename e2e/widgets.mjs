@@ -1,7 +1,25 @@
-import { B, agents, assert, box, browser, check, storageState } from "./lib.mjs";
+import { B, agents, assert, box, browser, check, injectSecondHost, storageState } from "./lib.mjs";
 
 /** The widgets in the corner (usage, favorites, 확인) and where they sit. Runs once per window size (desktop, desktop dark, phone) on the shared page `p`. */
 export default async function ({ p, w, h, label, dark }) {
+  if (agents.length && w > 900 && !dark) await check(`${label}: the 즐겨찾기 widget names each agent's host, small, once there is more than one host`, async () => {
+    const one = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+    await one.goto(B + "/#/"); await one.waitForSelector(".dock.favorites .dock-row");
+    assert((await one.locator(".dock.favorites .dock-host").count()) === 0, "one host: nothing to tell apart, nothing shown");
+    await one.close();
+    const two = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+    await two.addInitScript(injectSecondHost);
+    await two.goto(B + "/#/"); await two.waitForSelector(".dock.favorites .dock-row");
+    const tags = await two.locator(".dock.favorites .dock-host").allInnerTexts();
+    assert(tags.length >= 1 && tags.every((t) => t.trim().length > 0), `host names: ${JSON.stringify(tags)}`);
+    const small = await two.locator(".dock.favorites .dock-host").first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    assert(small <= 11, `small: ${small}px`);
+    // The favorites page names it too, also where the host column is gone (narrow window).
+    await two.setViewportSize({ width: 1000, height: h });
+    await two.goto(B + "/#/favorites"); await two.waitForSelector(".fav-row");
+    assert(await two.locator(".fav-host-inline").first().isVisible(), "the host is shown after the title on a narrow page");
+    await two.close();
+  });
   if (agents.length) {
     if (w > 900 && !dark) await check(`${label}: usage widget rows tell when each limit resets`, async () => {
       // Fake limits for the widget: one account, a 5h and a weekly window.

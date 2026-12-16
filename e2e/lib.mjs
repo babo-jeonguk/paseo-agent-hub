@@ -67,6 +67,12 @@ function injectQuestion({ q, id }) {
     if ((m.t === "state" || m.t === "agents") && m.agents) m.agents.forEach(fix); if (m.t === "agent") fix(m.agent); return JSON.stringify(m); } catch { return data; } };
   window.WebSocket = class extends Orig { set onmessage(fn) { super.onmessage = (ev) => fn({ data: patch(ev.data) }); } };
 }
+/** A second host in the page's live state (it is not connected to anything), so the page behaves as with two hosts. */
+function injectSecondHost() {
+  const Orig = window.WebSocket;
+  const patch = (d) => { try { const m = JSON.parse(d); if (m.t === "state" && m.hosts && m.hosts.length === 1) m.hosts.push({ ...m.hosts[0], id: "h_second", label: "두번째-호스트" }); return JSON.stringify(m); } catch { return d; } };
+  window.WebSocket = class extends Orig { set onmessage(fn) { super.onmessage = (ev) => fn({ data: patch(ev.data) }); } };
+}
 /** Lets the first agent be taken back to an earlier message (as a Claude agent can; Kiro cannot). */
 function injectRewind({ id }) {
   const Orig = window.WebSocket;
@@ -172,6 +178,6 @@ async function page(width, height, dark = false) {
 }
 const box = (p, sel) => p.locator(sel).first().boundingBox();
 
-export { B, LONG_QUESTION, agents, api, assert, box, browser, check, children, cleanup, exe, injectGroups, injectQuestion, injectRewind, page, questionFit, root, sleep, storageState, token, work };
+export { B, LONG_QUESTION, agents, api, assert, box, browser, check, children, cleanup, exe, injectGroups, injectQuestion, injectRewind, injectSecondHost, page, questionFit, root, sleep, storageState, token, work };
 /** Checks passed so far, and the names of the failed ones. */
 export const results = () => ({ passed, failures });

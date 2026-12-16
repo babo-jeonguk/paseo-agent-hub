@@ -11,7 +11,7 @@ import { useFloating } from "../floating";
 
 /** Starred agents, between the memo and the dock. Shown once something is starred. Click to open. */
 export function Favorites() {
-  const { agents, boards } = useLive();
+  const { agents, boards, hosts } = useLive();
   const [state, setState] = useStored("favorites", { collapsed: matchMedia("(max-width: 899.98px)").matches });
   const now = useNow(30_000);
   const float = useFloating("favorites");
@@ -19,6 +19,8 @@ export function Favorites() {
   const list = (boards.favorites ?? []).map((k) => byKey.get(k)).filter((a): a is Agent => !!a && !a.archivedAt);
   const { rowProps } = useReorder(boards.favorites ?? [], (next) => void api.orderFavorites(next), "dock-favorites");
   if (!list.length) return null;
+  // Which host each one is on, small, once there is more than one host.
+  const hostName = hosts.length > 1 ? new Map(hosts.map((h) => [h.id, h.label])) : null;
   return (
     <aside
       ref={float.ref}
@@ -45,10 +47,11 @@ export function Favorites() {
         className={`dock-row reorder-row ${isOpen(ref) ? "open" : ""}`}
                   href={toggleHref(ref)}
                   onClick={(e) => opensInTab() && (e.preventDefault(), openAgent(ref))}
-                  title={a.title ?? ""}
+                  title={`${a.title ?? ""}${hostName ? ` · ${hostName.get(a.hostId) ?? ""}` : ""}`}
                 >
                   <ProviderLogo provider={a.provider} size={14} />
                   <span className="dock-title">{a.title || "(제목 없음)"}</span>
+                  {hostName ? <span className="dock-host">{hostName.get(a.hostId)}</span> : null}
                   {t?.running ? <span className="dock-time">{t.text}</span> : null}
                   <i className={`dot ${b}`} title={BUCKET_LABEL[b]} aria-label={BUCKET_LABEL[b]} />
                 </a>
