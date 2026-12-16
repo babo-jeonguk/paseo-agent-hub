@@ -109,7 +109,8 @@ export const api = {
   tools: () => request<ToolsView>("GET", "/api/tools"),
   checkTools: (hostId?: string) => request<ToolsView>("POST", "/api/tools/check", hostId ? { hostId } : {}),
   toolJobs: () => request<{ jobs: ToolJob[] }>("GET", "/api/tool-jobs"),
-  toolAction: (hostId: string, tool: string, kind: "install" | "update") => request<{ job: ToolJob }>("POST", `/api/hosts/${encodeURIComponent(hostId)}/tools/${encodeURIComponent(tool)}/${kind}`, {}),
+  installTool: (hostId: string, tool: string) => request<{ job: ToolJob }>("POST", `/api/hosts/${encodeURIComponent(hostId)}/tools/${encodeURIComponent(tool)}/install`, {}),
+  updateTool: (hostId: string, tool: string) => request<{ job: ToolJob }>("POST", `/api/hosts/${encodeURIComponent(hostId)}/tools/${encodeURIComponent(tool)}/update`, {}),
   maintain: (hostId: string, action: "check" | "update-provider" | "update-daemon" | "restart", provider?: string) =>
     request<{ result: Record<string, unknown> | null }>("POST", `/api/hosts/${encodeURIComponent(hostId)}/maintain`, { action, provider }),
   settings: () => request<HubSettings>("GET", "/api/settings"),

@@ -83,7 +83,7 @@ export function Tools() {
     setAsk(null);
     setError(null);
     try {
-      const { job } = await api.toolAction(hostId, tool, kind);
+      const { job } = await (kind === "install" ? api.installTool(hostId, tool) : api.updateTool(hostId, tool));
       merge([job]);
     } catch (e) {
       setError((e as Error).message);
@@ -97,7 +97,7 @@ export function Tools() {
     setBulk({ hostId: host.hostId, done: 0, total: todo.length });
     for (const [i, t] of todo.entries()) {
       try {
-        const { job } = await api.toolAction(host.hostId, t.id, "update");
+        const { job } = await api.updateTool(host.hostId, t.id);
         merge([job]);
         for (;;) {
           await new Promise((r) => setTimeout(r, 1500));

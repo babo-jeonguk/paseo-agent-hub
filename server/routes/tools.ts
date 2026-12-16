@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Ctx } from "./ctx.js";
@@ -96,8 +96,9 @@ export async function toolsRoutes(app: FastifyInstance, { manager }: Ctx): Promi
   });
   app.get("/api/tool-jobs", async () => ({ jobs: jobs.list() }));
 
-  for (const kind of ["install", "update"] as const) {
-    app.post(`/api/hosts/:hostId/tools/:tool/${kind}`, async (request) => {
+  /** Starts an install or an update of one tool on one host. */
+  const action = (kind: "install" | "update") =>
+    async (request: FastifyRequest) => {
       const { hostId, tool } = request.params as Record<string, string>;
       const host = manager.hosts().find((h) => h.id === hostId);
       if (!host || host.status !== "online") throw Object.assign(new Error("호스트가 연결되어 있지 않습니다."), { statusCode: 409, code: "host_offline" });
@@ -140,6 +141,7 @@ export async function toolsRoutes(app: FastifyInstance, { manager }: Ctx): Promi
       const job = jobs.start({ hostId, tool, kind, run });
       checks.get(hostId)?.delete(tool);
       return { job };
-    });
-  }
+    };
+  app.post("/api/hosts/:hostId/tools/:tool/install", action("install"));
+  app.post("/api/hosts/:hostId/tools/:tool/update", action("update"));
 }
