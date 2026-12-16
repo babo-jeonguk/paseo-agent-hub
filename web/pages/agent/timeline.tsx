@@ -40,11 +40,11 @@ export function appendItem(rows: Row[], item: TimelineItem, timestamp: string, k
 
 /** What the hub remembers of a message's pictures and files; lookups from all visible messages go in one request. */
 type Attached = { thumbs: string[]; files: AttachedFile[] };
-export const attachedCache = new Map<string, Promise<Attached>>();
+const attachedCache = new Map<string, Promise<Attached>>();
 
-export let attachedQueue: Array<{ id: string; resolve: (v: Attached) => void }> = [];
+let attachedQueue: Array<{ id: string; resolve: (v: Attached) => void }> = [];
 
-export function attachedFor(id: string): Promise<Attached> {
+function attachedFor(id: string): Promise<Attached> {
   let hit = attachedCache.get(id);
   if (!hit) {
     hit = new Promise((resolve) => {
@@ -65,7 +65,7 @@ export function attachedFor(id: string): Promise<Attached> {
 }
 
 /** The pictures and files that went with a message the hub sent. */
-export function HubAttachments({ messageId }: { messageId: string }) {
+function HubAttachments({ messageId }: { messageId: string }) {
   const [list, setList] = useState<string[]>([]);
   const [files, setFiles] = useState<AttachedFile[]>([]);
   const [zoom, setZoom] = useState<string | null>(null);
@@ -107,7 +107,7 @@ export function HubAttachments({ messageId }: { messageId: string }) {
 /** Which agent the timeline belongs to, for loading attached images. */
 export const AgentCtx = createContext<{ hostId: string; agentId: string } | null>(null);
 
-export function MessageImages({ images }: { images: Array<{ path: string; fileName?: string }> }) {
+function MessageImages({ images }: { images: Array<{ path: string; fileName?: string }> }) {
   const ctx = useContext(AgentCtx);
   const [zoom, setZoom] = useState<string | null>(null);
   if (!ctx || !images.length) return null;
@@ -190,7 +190,7 @@ export function TimelineRow({ item }: { item: TimelineItem }) {
   }
 }
 
-export function toolSummary(item: Extract<TimelineItem, { type: "tool_call" }>): string {
+function toolSummary(item: Extract<TimelineItem, { type: "tool_call" }>): string {
   const d = item.detail ?? {};
   switch (d.type) {
     case "shell":
@@ -212,7 +212,7 @@ export function toolSummary(item: Extract<TimelineItem, { type: "tool_call" }>):
   }
 }
 
-export function ToolCall({ item: listed }: { item: Extract<TimelineItem, { type: "tool_call" }> }) {
+function ToolCall({ item: listed }: { item: Extract<TimelineItem, { type: "tool_call" }> }) {
   const { hostId, agentId } = useContext(AgentCtx) ?? { hostId: "", agentId: "" };
   // The list clips long output; "전체 보기" fetches the whole call.
   const [whole, setWhole] = useState<typeof listed | null>(null);
@@ -276,9 +276,9 @@ export function ToolCall({ item: listed }: { item: Extract<TimelineItem, { type:
   );
 }
 
-export type Block = { kind: "one"; row: Row } | { kind: "work"; rows: Row[] };
+type Block = { kind: "one"; row: Row } | { kind: "work"; rows: Row[] };
 
-export const isWork = (item: TimelineItem) => item.type === "tool_call" || item.type === "reasoning";
+const isWork = (item: TimelineItem) => item.type === "tool_call" || item.type === "reasoning";
 
 /** Runs of tool calls and reasoning become one collapsible "work" block. */
 /**

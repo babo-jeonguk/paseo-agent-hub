@@ -28,7 +28,7 @@ export interface AutomationConfig {
   timeZone: string;
 }
 
-export const automationApi = {
+const automationApi = {
   get: () => request<AutomationConfig>("GET", "/api/automation"),
   set: (patch: Partial<AutomationConfig>) => request<AutomationConfig>("PUT", "/api/automation", patch),
   checkUsage: () => request<{ hits: Array<{ label: string; used: number }> }>("POST", "/api/automation/usage-check", {}),
@@ -43,7 +43,7 @@ export function automationChanged(c: AutomationConfig): void {
 }
 
 /** The hub's automation settings, kept fresh; `save` applies a change. */
-export function useAutomation(): { config: AutomationConfig | null; save: (patch: Partial<AutomationConfig>) => Promise<void>; error: string | null } {
+function useAutomation(): { config: AutomationConfig | null; save: (patch: Partial<AutomationConfig>) => Promise<void>; error: string | null } {
   const [config, setConfig] = useState<AutomationConfig | null>(current);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -63,7 +63,7 @@ const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const MODE: Record<Schedule["mode"], string> = { queue: "끝나면 보내기", steer: "지금 끼어들기", interrupt: "멈추고 보내기" };
 const keyOf = (a: Agent) => `${a.hostId}:${a.id}`;
 
-export function whenText(s: Schedule): string {
+function whenText(s: Schedule): string {
   if (s.once) return `${s.once} ${s.time} 한 번`;
   if (!s.days.length || s.days.length === 7) return `매일 ${s.time}`;
   return `${s.days.map((d) => DAYS[d]).join("·")} ${s.time}`;

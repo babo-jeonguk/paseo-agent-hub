@@ -21,7 +21,7 @@ type Recognition = {
 const RecognitionCtor = (): (new () => Recognition) | null =>
   typeof window === "undefined" ? null : ((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition ?? null);
 
-export const canListen = () => !!RecognitionCtor();
+const canListen = () => !!RecognitionCtor();
 export const canSpeak = () => typeof window !== "undefined" && "speechSynthesis" in window;
 
 const ERRORS: Record<string, string> = {

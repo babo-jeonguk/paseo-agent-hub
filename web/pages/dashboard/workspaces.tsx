@@ -12,7 +12,7 @@ import { CardProps, CardList } from "./shared";
 
 // ---- 워크스페이스 -----------------------------------------------------------
 
-export interface WorkspaceBox {
+interface WorkspaceBox {
   key: string;
   hostId: string;
   ws: Workspace | null;
@@ -110,7 +110,7 @@ export function WorkspacesView({
   );
 }
 
-export function WorkspaceCard({ box, project, boards, cardProps }: { box: WorkspaceBox; project: string; boards: Boards; cardProps: CardProps }) {
+function WorkspaceCard({ box, project, boards, cardProps }: { box: WorkspaceBox; project: string; boards: Boards; cardProps: CardProps }) {
   // 정렬 (workspaces have no dragged order: 직접 정한 순서 is the most recent first).
   const [{ cardSort }] = usePrefs();
   const cmp = compareAgents(!cardSort || cardSort === "manual" ? "recent" : cardSort);
@@ -160,7 +160,7 @@ export function WorkspaceCard({ box, project, boards, cardProps }: { box: Worksp
   );
 }
 
-export function WorkspaceTitle({ hostId, workspaceId, title }: { hostId: string; workspaceId: string; title: string }) {
+function WorkspaceTitle({ hostId, workspaceId, title }: { hostId: string; workspaceId: string; title: string }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(title);
   const [error, setError] = useState<string | null>(null);

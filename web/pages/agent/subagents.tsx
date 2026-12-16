@@ -9,7 +9,7 @@ import { AgentCtx, TimelineRow, WorkGroup, appendItem, groupWork, type Row } fro
 const STATUS: Record<Subagent["status"], string> = { running: "실행 중", completed: "끝남", failed: "실패", canceled: "취소됨" };
 
 /** The agent's subagents, kept current: every few seconds while one is running, otherwise when the agent changes. */
-export function useSubagents(agent: Agent): Subagent[] {
+function useSubagents(agent: Agent): Subagent[] {
   const [list, setList] = useState<Subagent[]>([]);
   const [running, setRunning] = useState(false);
   useEffect(() => {

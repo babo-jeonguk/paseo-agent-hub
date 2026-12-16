@@ -14,7 +14,7 @@ export interface Note {
   updatedAt: string;
 }
 export type IdeaStatus = "open" | "active" | "done" | "archived";
-export interface IdeaComment {
+interface IdeaComment {
   id: string;
   body: string;
   createdAt: string;
@@ -49,8 +49,8 @@ export type RecordKind = "notes" | "ideas" | "wiki";
 type Doc = { notes: Note[]; ideas: Idea[]; wiki: WikiDoc[] };
 
 const LIMIT = 2000;
-export const RECORD_KEYS: Record<RecordKind, string> = { notes: "records-notes", ideas: "records-ideas", wiki: "records-wiki" };
-export const WIKI_HISTORY_KEY = "records-wiki-history";
+const RECORD_KEYS: Record<RecordKind, string> = { notes: "records-notes", ideas: "records-ideas", wiki: "records-wiki" };
+const WIKI_HISTORY_KEY = "records-wiki-history";
 const STATUSES: IdeaStatus[] = ["open", "active", "done", "archived"];
 /** Versions kept per document, and the pause after which the next save starts a new version. */
 const VERSIONS = 30;

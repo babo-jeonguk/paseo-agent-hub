@@ -271,7 +271,7 @@ class RedisStorage implements Storage {
   }
 }
 
-export interface OracleOptions {
+interface OracleOptions {
   user: string;
   password: string;
   connectString: string;

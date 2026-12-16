@@ -7,14 +7,14 @@ const KEYS = ["hosts", "boards", "vapid", "push", "autoApprove", "settings", "he
 const FORMAT = "paseo-agent-hub-backup";
 const NAME = /^agent-hub-\d{4}-\d{2}-\d{2}\.json(\.enc)?$/;
 
-export interface Backup {
+interface Backup {
   format: typeof FORMAT;
   version: 1;
   createdAt: string;
   data: Partial<Record<(typeof KEYS)[number], unknown>>;
 }
 
-export interface S3Target {
+interface S3Target {
   endpoint: string;
   region: string;
   bucket: string;

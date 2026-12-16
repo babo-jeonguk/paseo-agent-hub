@@ -40,7 +40,7 @@ export interface AutomationConfig {
   /** IANA zone for schedules. */
   timeZone: string;
 }
-export const DEFAULT_AUTOMATION: AutomationConfig = {
+const DEFAULT_AUTOMATION: AutomationConfig = {
   usageAlert: { enabled: true, threshold: 90 },
   schedules: [],
   snippets: [],
@@ -73,7 +73,7 @@ export function isDue(s: Schedule, now: Date, timeZone: string): boolean {
 }
 
 /** One usage limit worth a warning: `${account}|${window}` → used %, reset time. */
-export interface UsageHit {
+interface UsageHit {
   key: string;
   label: string;
   used: number;

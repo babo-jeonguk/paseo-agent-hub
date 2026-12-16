@@ -2,7 +2,7 @@
  * Paseo's release notes, read from its public GitHub releases and kept in memory for 30 minutes.
  * If GitHub cannot be reached, the last copy is served (marked stale) instead of an error.
  */
-export interface PaseoRelease {
+interface PaseoRelease {
   tag: string;
   version: string;
   date: string;

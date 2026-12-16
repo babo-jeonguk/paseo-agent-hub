@@ -28,7 +28,7 @@ interface Snapshot {
 /** Hosts whose provider list the hub refreshed. */
 export const providersChanged = new Set<(hostId: string) => void>();
 
-export interface ControllerAction {
+interface ControllerAction {
   id: string;
   summary: string;
   at: string;
@@ -36,7 +36,7 @@ export interface ControllerAction {
   from?: string;
   op: { op: string };
 }
-export interface ControllerState {
+interface ControllerState {
   pending: ControllerAction[];
   log: Array<{ at: string; summary: string; result: string; from?: string; by?: "user" | "rule" }>;
   config?: import("./api").FavoritesConfig;

@@ -6,7 +6,7 @@ import { Passkeys, relyingParty } from "../passkeys.js";
 import type { Storage } from "../storage.js";
 
 /** The session cookie: HttpOnly, SameSite=Lax, Secure over https. An empty value with 0 deletes it. */
-export function sessionCookie(request: { protocol: string }, value: string, maxAge: number): string {
+function sessionCookie(request: { protocol: string }, value: string, maxAge: number): string {
   const secure = request.protocol === "https" ? "; Secure" : "";
   return `${SESSION_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
 }

@@ -15,7 +15,7 @@ const SHAPES: Record<string, ReactNode> = {
   star: <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />,
 };
 
-export type PaneIconName = "memo" | "folder" | "terminal" | "popout" | "close" | "star";
+type PaneIconName = "memo" | "folder" | "terminal" | "popout" | "close" | "star";
 
 export function PaneIcon({ name, size = 15, filled = false }: { name: PaneIconName; size?: number; filled?: boolean }) {
   return (

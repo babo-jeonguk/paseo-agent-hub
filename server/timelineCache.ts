@@ -13,7 +13,7 @@ import { slimEntries } from "./timeline.js";
 import { toAgentView, type AgentView } from "./views.js";
 
 type Any = Record<string, any>;
-export interface TimelineResponse {
+interface TimelineResponse {
   entries: Any[];
   startCursor: unknown;
   endCursor: unknown;

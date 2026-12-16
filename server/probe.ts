@@ -5,7 +5,7 @@ import { describeConnection } from "./store.js";
 
 export type AuthFailure = "password_required" | "incorrect_password";
 
-export type ProbeResult =
+type ProbeResult =
   | { ok: true; serverId: string | null; hostname: string | null; version: string | null }
   | { ok: false; code: AuthFailure | "connect_failed" | "invalid_connection"; message: string; detail: string | null };
 

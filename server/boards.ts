@@ -30,7 +30,7 @@ export interface Boards {
   controllers: string[];
 }
 
-export type MapTarget = { kind: "agent" | "workspace"; hostId: string; id: string };
+type MapTarget = { kind: "agent" | "workspace"; hostId: string; id: string };
 
 export const COLORS = ["blue", "green", "orange", "purple", "pink", "teal", "gray"];
 

@@ -11,7 +11,7 @@ if (typeof window !== "undefined")
     if (drafts.anyBusy()) e.preventDefault();
   });
 
-export const chatKey = (hostId: string, agentId: string) => `${hostId}:${agentId}`;
+const chatKey = (hostId: string, agentId: string) => `${hostId}:${agentId}`;
 
 /** The files attached to a chat's message: shared with every message box of that chat, kept while you are elsewhere. */
 export function useFileUploads(hostId: string, agentId: string) {

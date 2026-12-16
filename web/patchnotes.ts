@@ -2,7 +2,7 @@
  * 에이전트허브 patch notes, newest first. Each user-visible release gets an entry: the next version
  * (also in package.json), the day it shipped, and a GitHub release with the same tag (v<version>).
  */
-export interface HubNote {
+interface HubNote {
   version: string;
   /** YYYY-MM-DD, the day it shipped. */
   date: string;

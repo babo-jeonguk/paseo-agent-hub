@@ -5,8 +5,8 @@ import { useStored } from "./hooks";
  * The bottom-right widgets (메모, 즐겨찾기, 확인, 사용량) can be dragged anywhere by their header
  * and resized from the corner. "정렬" puts them all back in the row. Kept per device.
  */
-export const WIDGETS = ["scratch", "favorites", "dock", "usage"] as const;
-export type WidgetId = (typeof WIDGETS)[number];
+const WIDGETS = ["scratch", "favorites", "dock", "usage"] as const;
+type WidgetId = (typeof WIDGETS)[number];
 
 interface Layout {
   /** Window position when dragged out of the row; null = in the row. */

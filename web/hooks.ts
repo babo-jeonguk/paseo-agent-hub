@@ -47,7 +47,7 @@ export function useStored<T>(key: string, initial: T): [T, (value: T) => void] {
 }
 
 /** Display preferences for this browser. */
-export interface Prefs {
+interface Prefs {
   cardsVisible: number;
   showPreview: boolean;
   scale: number;
@@ -89,7 +89,7 @@ export function useMedia(query: string): boolean {
 }
 
 /** Phone layout: one column, the page is the only thing that scrolls. */
-export const PHONE_QUERY = "(max-width: 700px)";
+const PHONE_QUERY = "(max-width: 700px)";
 export const usePhone = () => useMedia(PHONE_QUERY);
 
 /** A group or workspace box folded to its title row (kept per browser). */

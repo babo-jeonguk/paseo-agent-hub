@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 let cached: number | null | undefined;
 
 /** The memory limit of the container this process runs in (cgroup v2 or v1), or null when there is none. */
-export function memoryLimitBytes(): number | null {
+function memoryLimitBytes(): number | null {
   if (cached !== undefined) return cached;
   cached = null;
   for (const file of ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"]) {

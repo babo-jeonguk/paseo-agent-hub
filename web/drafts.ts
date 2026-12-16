@@ -21,7 +21,7 @@ export type Attached = {
   error?: string;
 };
 
-export type Draft = { files: Attached[]; images: Prepared[]; original: boolean };
+type Draft = { files: Attached[]; images: Prepared[]; original: boolean };
 export type Uploader = (hostId: string, agentId: string, file: File, onProgress: (sent: number) => void) => { done: Promise<UploadedInfo>; abort: () => void };
 type KV = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 

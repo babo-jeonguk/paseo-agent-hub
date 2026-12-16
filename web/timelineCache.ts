@@ -5,7 +5,7 @@ import type { Cursor, TimelinePage } from "./types";
  * Recently opened chats, kept in memory so opening one again shows at once (then refreshes), and
  * so hovering a card can load its chat before the click.
  */
-export interface CachedTimeline {
+interface CachedTimeline {
   page: TimelinePage;
   /** Older pages the reader loaded are not kept; this is the latest page only. */
   at: number;
@@ -19,7 +19,7 @@ export function cachedTimeline(hostId: string, agentId: string): CachedTimeline 
   return cache.get(key(hostId, agentId));
 }
 
-export function storeTimeline(hostId: string, agentId: string, page: TimelinePage): void {
+function storeTimeline(hostId: string, agentId: string, page: TimelinePage): void {
   const k = key(hostId, agentId);
   cache.delete(k);
   cache.set(k, { page, at: Date.now() });

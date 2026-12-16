@@ -4,24 +4,24 @@
  */
 import type { AgentView, WorkspaceView } from "./views.js";
 
-export interface DaemonStatus {
+interface DaemonStatus {
   version?: string | null;
   startedAt?: string | null;
   relay?: { enabled?: boolean } | null;
   tailscale?: { state?: string | null } | null;
   providers?: Array<{ provider: string; available?: boolean }>;
 }
-export interface ProviderInstallation {
+interface ProviderInstallation {
   installation?: { inspection?: { version?: string | null } | null; canUpdate?: boolean } | null;
 }
 export interface UpdateCheck {
   status?: string;
   versions?: string[];
 }
-export interface ProviderControls {
+interface ProviderControls {
   controls?: Array<{ type?: string; key?: string; label?: string; description?: string | null }>;
 }
-export interface UsageReport {
+interface UsageReport {
   sourceId: string;
   sourceLabel?: string;
   account?: { label?: string } | null;
@@ -30,7 +30,7 @@ export interface UsageReport {
   successfulAt?: string | null;
   fetchedAt?: string | null;
 }
-export interface UsageBody {
+interface UsageBody {
   status?: string;
   planLabel?: string | null;
   windows?: unknown[];
@@ -39,17 +39,17 @@ export interface UsageBody {
   error?: string | null;
   problem?: { kind?: string; detail?: string } | null;
 }
-export interface DirectoryListing {
+interface DirectoryListing {
   path?: string;
   entries?: unknown[];
 }
-export interface FileRead {
+interface FileRead {
   bytes: Uint8Array;
   mime?: string;
   size?: number;
   kind?: string;
 }
-export interface TerminalCreated {
+interface TerminalCreated {
   terminal?: { id?: string } | null;
   error?: string;
 }
@@ -74,7 +74,7 @@ export interface SubagentRaw {
   updatedAt: string;
   cwd?: string | null;
 }
-export interface SubagentTimelineRaw {
+interface SubagentTimelineRaw {
   rows?: Array<{ item: unknown; timestamp: string; seq: number }>;
   hasOlder?: boolean;
   error?: string | null;

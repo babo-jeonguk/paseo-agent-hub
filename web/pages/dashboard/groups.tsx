@@ -187,9 +187,9 @@ function UnmappedBoard({ count, attention: waiting, children }: { count: number;
   );
 }
 
-export const GROUP_DRAG = "application/x-hub-group";
+const GROUP_DRAG = "application/x-hub-group";
 
-export function GroupBoard({
+function GroupBoard({
   group,
   groups,
   count,

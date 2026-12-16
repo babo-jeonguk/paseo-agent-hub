@@ -14,7 +14,7 @@ import {
 } from "@simplewebauthn/server";
 import type { Storage } from "./storage.js";
 
-export interface Passkey {
+interface Passkey {
   id: string;
   publicKey: string;
   counter: number;

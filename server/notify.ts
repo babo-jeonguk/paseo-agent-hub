@@ -6,7 +6,7 @@ import type { Storage } from "./storage.js";
 type Subscription = webpush.PushSubscription & { createdAt: string; label?: string };
 type Vapid = { publicKey: string; privateKey: string };
 
-export type AlertKind = "permission" | "finished" | "error" | "updates";
+type AlertKind = "permission" | "finished" | "error" | "updates";
 
 /** Why an agent needs a person right now, or null. */
 function attentionOf(agent: AgentView): string | null {

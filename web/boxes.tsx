@@ -6,7 +6,7 @@ import { usePrefs, useStored } from "./hooks";
  * wide and shows `h` cards before it scrolls. Boxes pack to the top-left (CSS grid, dense).
  * Sizes are kept per browser.
  */
-export type BoxSize = { w: number; h: number };
+type BoxSize = { w: number; h: number };
 
 type Grid = { cols: number; colWidth: number; gap: number };
 const GridCtx = createContext<Grid>({ cols: 1, colWidth: 280, gap: 10 });

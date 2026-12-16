@@ -7,7 +7,7 @@
 import type { HostConnection } from "./hosts.js";
 
 interface LocalWindow { id: string; label: string; usedPct: number | null; resetsAt: string | null }
-export interface LocalProvider {
+interface LocalProvider {
   providerId: string;
   displayName: string;
   status: string;

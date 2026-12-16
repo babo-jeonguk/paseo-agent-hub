@@ -83,7 +83,7 @@ export function PasswordInput({
   );
 }
 
-export function Failure({ endpoint, error }: { endpoint: string; error: ApiError | Error }) {
+function Failure({ endpoint, error }: { endpoint: string; error: ApiError | Error }) {
   const detail = error instanceof ApiError ? error.detail : null;
   return (
     <div className="failure">
@@ -94,7 +94,7 @@ export function Failure({ endpoint, error }: { endpoint: string; error: ApiError
   );
 }
 
-export function FormShell({ title, helper, onBack, children }: { title: string; helper: string; onBack: () => void; children: ReactNode }) {
+function FormShell({ title, helper, onBack, children }: { title: string; helper: string; onBack: () => void; children: ReactNode }) {
   return (
     <div className="panel">
       <div className="panel-title">

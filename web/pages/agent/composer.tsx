@@ -10,7 +10,7 @@ import { MAX_PICTURES, isPicture, skippedText, type Dropped } from "../../attach
 import { useDraftPictures, useFileUploads } from "../../draftHooks";
 import { DropOverlay, FileChips, useFileDrop } from "./attach";
 
-export const SEND_MODES: Array<{ id: SendBehavior; label: string; detail: string }> = [
+const SEND_MODES: Array<{ id: SendBehavior; label: string; detail: string }> = [
   { id: "queue", label: "끝나면 보내기", detail: "지금 작업이 끝난 뒤 이어서 전달" },
   { id: "steer", label: "지금 끼어들기", detail: "작업을 멈추지 않고 바로 반영" },
   { id: "interrupt", label: "멈추고 보내기", detail: "지금 작업을 멈추고 이 메시지로 새로 시작" },
@@ -21,7 +21,7 @@ export const SEND_MODES: Array<{ id: SendBehavior; label: string; detail: string
  * that cannot take a message into a running turn (Kiro and other ACP providers) would stop the
  * turn on 지금 끼어들기, so that choice is offered as unavailable.
  */
-export function SendModeLine({ value, onChange, canSteer = true }: { value: SendBehavior; onChange: (v: SendBehavior) => void; canSteer?: boolean }) {
+function SendModeLine({ value, onChange, canSteer = true }: { value: SendBehavior; onChange: (v: SendBehavior) => void; canSteer?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const current = SEND_MODES.find((m) => m.id === value) ?? SEND_MODES[0];
@@ -305,7 +305,7 @@ let measurer: HTMLTextAreaElement | null = null;
  * Sets a textarea's height to fit its text. Measures on an off-screen copy, so the box itself never
  * collapses for a moment while typing (that made it, and the 한글 composing underline, jump).
  */
-export function fitHeight(t: HTMLTextAreaElement, max: number): void {
+function fitHeight(t: HTMLTextAreaElement, max: number): void {
   if (!measurer) {
     measurer = document.createElement("textarea");
     measurer.setAttribute("aria-hidden", "true");

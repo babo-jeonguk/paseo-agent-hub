@@ -154,7 +154,7 @@ export function AgentMenu({
 }
 
 /** Modes for an agent: its own list when loaded, otherwise the provider's (fetched on demand). */
-export function useModes(hostId: string, agent: Agent, enabled: boolean) {
+function useModes(hostId: string, agent: Agent, enabled: boolean) {
   const own = (agent.availableModes ?? []).filter((m) => m && m.id);
   const [fetched, setFetched] = useState<Array<{ id: string; label?: string; name?: string }>>([]);
   useEffect(() => {
@@ -251,11 +251,11 @@ export function AutoAcceptChip({ agent }: { agent: Agent }) {
 }
 
 /** Provider catalogs per host, fetched once per page load. */
-export const catalogs = new Map<string, Promise<ProviderInfo[]>>();
+const catalogs = new Map<string, Promise<ProviderInfo[]>>();
 providersRefreshed.add((hostId, list) => catalogs.set(hostId, Promise.resolve(list)));
 providersChanged.add((hostId) => catalogs.delete(hostId));
 
-export const catalogOf = (hostId: string) => {
+const catalogOf = (hostId: string) => {
   let hit = catalogs.get(hostId);
   if (!hit) {
     hit = api.providers(hostId).catch((e) => (catalogs.delete(hostId), Promise.reject(e)));

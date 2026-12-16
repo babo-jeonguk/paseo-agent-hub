@@ -1,7 +1,7 @@
 import type { Agent, BoardGroup, Boards, Workspace } from "./types";
 import { agentKey } from "./types";
 
-export type Placement = { groupId: string; via: "agent" | "workspace" | "parent" } | null;
+type Placement = { groupId: string; via: "agent" | "workspace" | "parent" } | null;
 
 const agentMapKey = (hostId: string, agentId: string) => `${hostId}:a:${agentId}`;
 export const workspaceMapKey = (hostId: string, workspaceId: string) => `${hostId}:w:${workspaceId}`;

@@ -18,7 +18,7 @@ export interface Prepared {
 }
 
 /** The largest original the hub accepts per picture (see the send route). */
-export const ORIGINAL_MAX_BYTES = 10 * 1024 * 1024;
+const ORIGINAL_MAX_BYTES = 10 * 1024 * 1024;
 
 /** The picture as picked, or null when it is too large to send as it is. */
 export async function originalOf(p: Prepared): Promise<{ mimeType: string; data: string } | null> {
@@ -29,7 +29,7 @@ export async function originalOf(p: Prepared): Promise<{ mimeType: string; data:
 
 export const MAX_SIDE = 2048;
 /** Pictures at or under this size (and MAX_SIDE) are sent as they are. */
-export const KEEP_BYTES = 1_500_000;
+const KEEP_BYTES = 1_500_000;
 
 /** The size to draw at: the longest side at most `max`, never enlarged. */
 export function fitSize(width: number, height: number, max = MAX_SIDE): { width: number; height: number; scale: number } {

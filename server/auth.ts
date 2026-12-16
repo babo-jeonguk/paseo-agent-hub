@@ -16,7 +16,7 @@ export interface Account {
 }
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 32, maxmem: 64 * 1024 * 1024 };
-export function hashPassword(password: string, salt: string): Promise<string> {
+function hashPassword(password: string, salt: string): Promise<string> {
   return new Promise((resolve, reject) =>
     scrypt(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p, maxmem: SCRYPT.maxmem }, (err, key) => (err ? reject(err) : resolve(key.toString("base64url")))),
   );
@@ -36,7 +36,7 @@ export function accountProblem(username: string, password: string): string | nul
  * so the token itself is never stored client-side. Changing the token invalidates every session.
  */
 /** A signed-in browser, for 설정 → 계정 → 로그인한 기기. Keyed by the random part of its cookie. */
-export interface DeviceSession {
+interface DeviceSession {
   id: string;
   device: string;
   ip: string;

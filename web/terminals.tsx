@@ -19,7 +19,7 @@ export async function refreshTerminals(hostId: string, workspaceId: string): Pro
   return list;
 }
 
-export function useTerminals(hostId: string, workspaceId: string | null | undefined): Terminal[] {
+function useTerminals(hostId: string, workspaceId: string | null | undefined): Terminal[] {
   const k = workspaceId ? key(hostId, workspaceId) : "";
   const [list, setList] = useState<Terminal[]>(() => (k ? (lists.get(k) ?? []) : []));
   useEffect(() => {

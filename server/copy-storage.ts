@@ -10,7 +10,7 @@
 import { openStorage, type Storage } from "./storage.js";
 
 /** Every key the hub writes; thumbnails are listed in `thumbs-index`. */
-export const STATE_KEYS = [
+const STATE_KEYS = [
   "token",
   "hosts",
   "boards",

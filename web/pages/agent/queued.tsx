@@ -20,7 +20,7 @@ export function QueuedMessages({ agent }: { agent: Agent }) {
   );
 }
 
-export function QueuedItem({ agent, item, index, running }: { agent: Agent; item: { id: string; text: string; images?: number; files?: number }; index: number; running: boolean }) {
+function QueuedItem({ agent, item, index, running }: { agent: Agent; item: { id: string; text: string; images?: number; files?: number }; index: number; running: boolean }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.text);
   const [busy, setBusy] = useState(false);

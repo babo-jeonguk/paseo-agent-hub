@@ -7,7 +7,7 @@ import { ResizeHandles, useBoxSize } from "../../boxes";
 import { dropIndex } from "../../order";
 import { type Agent, type Boards } from "../../types";
 
-export function readDrop(e: React.DragEvent): { hostId: string; id: string } | null {
+function readDrop(e: React.DragEvent): { hostId: string; id: string } | null {
   try {
     return JSON.parse(e.dataTransfer.getData(DRAG_TYPE));
   } catch {
