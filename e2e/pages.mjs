@@ -108,6 +108,7 @@ export default async function ({ p, w, h, label, dark }) {
         row("codex", "Codex", codexUpdated ? { version: "0.178.0", latest: "0.178.0" } : { version: "0.174.0", latest: "0.178.0", update: "available" }),
         piInstalled ? row("pi", "Pi", { version: "0.73.1", latest: "0.73.1", updateVia: "daemon" }) : row("pi", "Pi", { installed: false, version: null, latest: null, update: "unknown", updateVia: null, canInstall: true, installLine: "npm install -g @mariozechner/pi-coding-agent" }),
         row("kiro", "Kiro", { version: null, latest: null, update: "unknown", updateVia: null, installLine: null, updateLine: null }),
+        row("mcodex", "mCodex", { installed: false, version: null, latest: null, update: "unknown", updateVia: null, canInstall: false, note: "Codex가 먼저 있어야 합니다" }),
       ] }] });
       await v.route("**/api/tools", (r) => r.fulfill({ json: viewNow() }));
       await v.route("**/api/tools/check", (r) => r.fulfill({ json: viewNow() }));
@@ -133,7 +134,7 @@ export default async function ({ p, w, h, label, dark }) {
       await v.locator("nav .hk-nav__item", { hasText: "AI 도구" }).click();
       await v.waitForSelector(".tool-row-wrap");
       const text = await v.locator(".tools-host").innerText();
-      assert(/서버1/.test(text) && /Paseo[\s\S]*v0\.20\.2[\s\S]*v0\.21\.5/.test(text) && /Codex[\s\S]*v0\.174\.0[\s\S]*v0\.178\.0/.test(text) && /설치 안 됨/.test(text), text);
+      assert(/서버1/.test(text) && /Paseo[\s\S]*v0\.20\.2[\s\S]*v0\.21\.5/.test(text) && /Codex[\s\S]*v0\.174\.0[\s\S]*v0\.178\.0/.test(text) && /설치 안 됨/.test(text) && /mCodex[\s\S]*Codex가 먼저 있어야 합니다/.test(text), text);
       // Asked first, with the line that would run; cancelling runs nothing.
       await v.locator('[data-tool="pi"] button', { hasText: "설치" }).click();
       assert(/서버1에서 실행: npm install -g @mariozechner\/pi-coding-agent/.test(await v.locator('[data-tool="pi"]').innerText()), "the line is shown before it runs");
@@ -170,6 +171,8 @@ export default async function ({ p, w, h, label, dark }) {
       const kiro = host.tools.find((t) => t.id === "kiro");
       assert(kiro?.installed && !kiro.canInstall && kiro.updateVia === null, "Kiro is shown, and the hub cannot install or update it");
       assert(host.tools.every((t) => t.label && typeof t.installed === "boolean"), "every row has a name and a state");
+      const mcodex = host.tools.find((t) => t.id === "mcodex");
+      assert(mcodex?.label === "mCodex" && mcodex.updateVia === (mcodex.installed ? "npm" : null), "mCodex is listed, and is updated with npm, not with the host's Codex updater");
       const post = (path) => fetch(B + path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" });
       const base = `/api/hosts/${agents[0].hostId}/tools`;
       const noInstall = await post(`${base}/kiro/install`);

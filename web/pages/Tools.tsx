@@ -236,6 +236,8 @@ function ToolLine({ host, tool: t, job, ask, setAsk, start, busy }: { host: Host
           <button type="button" className="button small primary" disabled={busy} onClick={() => action("update")}>
             업데이트
           </button>
+        ) : !t.installed && t.note ? (
+          <span className="muted small">{t.note}</span>
         ) : !t.installed && t.docs ? (
           <a className="small" href={t.docs} target="_blank" rel="noopener noreferrer">
             설치 방법

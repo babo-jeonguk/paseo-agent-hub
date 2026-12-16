@@ -13,6 +13,21 @@ export interface ToolDef {
   npm: string;
   /** Where its own install page is. */
   docs: string;
+  /**
+   * A wrapper around another provider (mCodex around Codex): the host has it as a provider of its own
+   * configuration, and its version is the package's, not the program it starts. The host's updater
+   * would only update the program inside, so the package is updated with npm.
+   */
+  wrapper?: {
+    /** The provider that has to be there first. */
+    needs: string;
+    /** Prints the package's version. */
+    versionCommand: string;
+    /** What the host's Paseo configuration gets so it knows the provider. */
+    provider: Record<string, unknown>;
+    /** What to tell after installing it. */
+    after: string;
+  };
 }
 
 export const TOOLS: ToolDef[] = [
@@ -23,6 +38,18 @@ export const TOOLS: ToolDef[] = [
   { id: "pi", label: "Pi", npm: "@mariozechner/pi-coding-agent", docs: "https://pi.dev/docs/latest/quickstart" },
   { id: "omp", label: "Oh My Pi", npm: "@oh-my-pi/pi-coding-agent", docs: "https://github.com/can1357/oh-my-pi#install" },
   { id: "qwen-code", label: "Qwen Code", npm: "@qwen-code/qwen-code", docs: "https://github.com/QwenLM/qwen-code" },
+  {
+    id: "mcodex",
+    label: "mCodex",
+    npm: "codex-multi-auth",
+    docs: "https://www.npmjs.com/package/codex-multi-auth",
+    wrapper: {
+      needs: "codex",
+      versionCommand: "codex-multi-auth --version",
+      provider: { extends: "codex", label: "mCodex", description: "Codex via codex-multi-auth", command: ["mcodex"], enabled: true },
+      after: "설치했습니다. 계정 등록은 호스트에서 codex-multi-auth로 직접 해야 합니다.",
+    },
+  },
 ];
 
 /** Names of providers the hub shows but cannot install. */
@@ -66,6 +93,8 @@ export interface ToolRow {
   /** Who updates it: Paseo on the host (its own updater), or the hub with npm; null when it cannot be done from here. */
   updateVia: "daemon" | "npm" | null;
   canInstall: boolean;
+  /** Why something cannot be done yet (a wrapper needs its program first), or null. */
+  note: string | null;
   /** The line shown before installing or updating, so nobody runs what they have not seen. */
   installLine: string | null;
   updateLine: string | null;
@@ -89,16 +118,21 @@ export interface CheckResult {
  * order). `checks` are the hosts' own answers to "is there a newer version"; `npmLatest` is npm's
  * newest version of a tool's package, used when the host cannot say.
  */
-export function buildRows(providers: HostProvider[], checks: Map<string, CheckResult>, npmLatest: Map<string, string>, jobs: Map<string, JobView>): ToolRow[] {
+export function buildRows(providers: HostProvider[], checks: Map<string, CheckResult>, npmLatest: Map<string, string>, jobs: Map<string, JobView>, packageVersions: Map<string, string> = new Map()): ToolRow[] {
   const known = TOOLS.map((t) => t.id);
   const order = (id: string) => (known.includes(id) ? known.indexOf(id) : known.length);
-  return [...providers]
+  const have = (id: string) => providers.find((p) => p.provider === id)?.available === true;
+  // A wrapper the host has not been told about is still something to install.
+  const all = [...providers, ...TOOLS.filter((t) => t.wrapper && !providers.some((p) => p.provider === t.id)).map((t): HostProvider => ({ provider: t.id, available: false, version: null, canUpdate: false }))];
+  return all
     .sort((a, b) => order(a.provider) - order(b.provider) || a.provider.localeCompare(b.provider))
     .map((p): ToolRow => {
       const def = toolOf(p.provider);
-      const version = versionOf(p.version);
-      const check = checks.get(p.provider);
-      const updateVia: ToolRow["updateVia"] = p.available ? (p.canUpdate ? "daemon" : def ? "npm" : null) : null;
+      const wrapper = def?.wrapper;
+      // A wrapper's own version is its package's: the host reports the program inside it.
+      const version = wrapper ? (packageVersions.get(p.provider) ?? null) : versionOf(p.version);
+      const check = wrapper ? undefined : checks.get(p.provider);
+      const updateVia: ToolRow["updateVia"] = p.available ? (wrapper ? "npm" : p.canUpdate ? "daemon" : def ? "npm" : null) : null;
       let latest: string | null = null;
       let update: UpdateState = "unknown";
       if (p.available && check && check.status !== "error" && check.status !== "unknown") {
@@ -108,6 +142,7 @@ export function buildRows(providers: HostProvider[], checks: Map<string, CheckRe
         latest = npmLatest.get(def.npm)!;
         update = olderThan(version, latest) ? "available" : "current";
       }
+      const missingNeed = wrapper && !p.available && !have(wrapper.needs) ? wrapper.needs : null;
       return {
         id: p.provider,
         label: def?.label ?? OTHER_LABELS[p.provider] ?? p.provider,
@@ -116,9 +151,10 @@ export function buildRows(providers: HostProvider[], checks: Map<string, CheckRe
         latest,
         update,
         updateVia,
-        canInstall: !p.available && Boolean(def),
+        canInstall: !p.available && Boolean(def) && !missingNeed,
+        note: missingNeed ? `${toolOf(missingNeed)?.label ?? missingNeed}가 먼저 있어야 합니다` : null,
         installLine: def ? installCommand(def) : null,
-        updateLine: p.canUpdate ? "호스트의 업데이트 기능으로" : def ? updateCommand(def) : null,
+        updateLine: wrapper ? updateCommand(def) : p.canUpdate ? "호스트의 업데이트 기능으로" : def ? updateCommand(def) : null,
         docs: def?.docs ?? null,
         job: jobs.get(p.provider) ?? null,
       };

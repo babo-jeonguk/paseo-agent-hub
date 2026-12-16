@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { TOOLS, buildRows, installCommand, updateCommand, versionOf, type CheckResult, type JobView } from "../server/tools.ts";
 import { ToolJobs } from "../server/toolJobs.ts";
 import { NpmLatest } from "../server/toolVersions.ts";
-import { runScript, updateProviderAndWait } from "../server/hostOps.ts";
-import { npmScript } from "../server/routes/tools.ts";
+import { ensureProviderConfig, runScript, updateProviderAndWait } from "../server/hostOps.ts";
+import { npmScript, versionScript } from "../server/routes/tools.ts";
 import type { HostRef } from "../server/paseoShapes.ts";
 
 const p = (provider: string, available: boolean, version: string | null = null, canUpdate = false) => ({ provider, available, version, canUpdate });
@@ -35,7 +35,7 @@ test("the rows of a host: the tools the hub knows first, what is missing can be 
     new Map([["@qwen-code/qwen-code", "0.30.3"]]),
     new Map(),
   );
-  assert.deepEqual(rows.map((r) => r.id), ["claude", "codex", "pi", "qwen-code", "grok", "kiro"], "catalog order, then the rest by name");
+  assert.deepEqual(rows.map((r) => r.id), ["claude", "codex", "pi", "qwen-code", "mcodex", "grok", "kiro"], "catalog order, then the rest by name; a wrapper the host does not report is still listed");
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.deepEqual([by.codex.update, by.codex.latest, by.codex.updateVia], ["available", "0.178.0", "daemon"], "the host's own check");
   assert.deepEqual([by.claude.update, by.claude.latest], ["current", "2.1.348"]);
@@ -177,4 +177,35 @@ test("the host's own updater is followed until it settles, and its failure messa
   await assert.rejects(updateProviderAndWait(bad, "codex", { timeoutMs: 5000, pollMs: 1, onOutput: () => {} }), /EACCES/);
   const refused = { raw: { updateProvider: async () => ({ error: "Provider codex cannot update itself" }) } } as unknown as HostRef;
   await assert.rejects(updateProviderAndWait(refused, "codex", { timeoutMs: 5000, pollMs: 1, onOutput: () => {} }), /cannot update itself/);
+});
+
+test("a wrapper (mCodex) has its package's version, is updated with npm, and cannot be installed before its program", () => {
+  const npm = new Map([["codex-multi-auth", "2.28.0"], ["@openai/codex", "0.178.0"]]);
+  // The host reports mCodex with the program inside it (codex's version, codex's updater): neither is the package's.
+  const rows = buildRows([p("codex", true, "0.178.0", true), p("mcodex", true, "0.178.0", true)], new Map([["mcodex", { status: "current" }]]), npm, new Map(), new Map([["mcodex", "2.27.1"]]));
+  const m = rows.find((r) => r.id === "mcodex")!;
+  assert.deepEqual([m.label, m.version, m.latest, m.update, m.updateVia], ["mCodex", "2.27.1", "2.28.0", "available", "npm"]);
+  assert.equal(m.updateLine, "npm install -g codex-multi-auth@latest");
+  const unknown = buildRows([p("codex", true, "0.178.0", true), p("mcodex", true, "0.178.0", true)], new Map(), npm, new Map()).find((r) => r.id === "mcodex")!;
+  assert.deepEqual([unknown.version, unknown.update], [null, "unknown"], "the package's version is not guessed from the program inside");
+
+  const fresh = buildRows([p("codex", true, "0.178.0", true)], new Map(), npm, new Map()).find((r) => r.id === "mcodex")!;
+  assert.deepEqual([fresh.installed, fresh.canInstall, fresh.note, fresh.installLine], [false, true, null, "npm install -g codex-multi-auth"]);
+  const noCodex = buildRows([p("codex", false)], new Map(), npm, new Map()).find((r) => r.id === "mcodex")!;
+  assert.deepEqual([noCodex.canInstall, noCodex.note], [false, "Codex가 먼저 있어야 합니다"]);
+});
+
+test("the script that reads a package's version", () => {
+  assert.equal(versionScript("codex-multi-auth --version", false), "codex-multi-auth --version 2>&1 | tail -n 1");
+  assert.match(versionScript("codex-multi-auth --version", true), /Select-Object -Last 1/);
+});
+
+test("a provider is added to the host's configuration once, and left alone when it is there", async () => {
+  const patches: unknown[] = [];
+  const host = (providers: Record<string, unknown>) => ({ raw: { getDaemonConfig: async () => ({ config: { providers } }), patchDaemonConfig: async (p: unknown) => void patches.push(p) } }) as never;
+  const cfg = { extends: "codex", command: ["mcodex"] };
+  assert.equal(await ensureProviderConfig(host({}), "mcodex", cfg), true);
+  assert.deepEqual(patches, [{ providers: { mcodex: cfg } }]);
+  assert.equal(await ensureProviderConfig(host({ mcodex: { command: ["x"] } }), "mcodex", cfg), false);
+  assert.equal(patches.length, 1, "what the user set up is not overwritten");
 });

@@ -12,6 +12,15 @@ interface HubNote {
 
 export const HUB_NOTES: HubNote[] = [
   {
+    version: "0.16.0",
+    date: "2026-12-17",
+    title: "AI 도구에 mCodex",
+    items: [
+      "AI 도구에 mCodex(codex-multi-auth)가 들어갔습니다. 설치돼 있지 않은 호스트에는 설치 버튼이 보이고, 설치하면 호스트의 Paseo에 mCodex 프로바이더도 함께 등록됩니다. Codex가 먼저 있어야 합니다.",
+      "mCodex의 버전은 Codex가 아니라 mCodex 패키지의 버전으로 보여 주고, 업데이트도 호스트의 Codex 업데이트가 아니라 npm으로 합니다. Codex를 올린 뒤 mCodex가 옛 버전이라 모델 목록이 안 뜨는 일을 여기서 바로 고칠 수 있습니다.",
+    ],
+  },
+  {
     version: "0.15.1",
     date: "2026-12-16",
     title: "즐겨찾기에 호스트 이름",

@@ -273,6 +273,11 @@ export class HostConnection {
     return ops.runScript(this.ref(), script, options);
   }
 
+  /** Adds a provider to the host's configuration unless it is there (see hostOps.ensureProviderConfig). */
+  ensureProvider(id: string, config: Record<string, unknown>): Promise<boolean> {
+    return ops.ensureProviderConfig(this.ref(), id, config);
+  }
+
   /** The host's own updater for a provider, followed until it is done. */
   updateProviderAndWait(provider: string, options: { timeoutMs: number; onOutput: (text: string) => void }): Promise<string> {
     return ops.updateProviderAndWait(this.ref(), provider, options);

@@ -95,6 +95,8 @@ export interface RawClient {
   /** The provider's latest update since the daemon started (null if none): follow it by asking again. */
   observeProviderUpdates(provider: string): { ready: Promise<{ update?: ProviderUpdate | null; error?: string | null }>; release(): Promise<void> };
   updateDaemon(): Promise<unknown>;
+  getDaemonConfig(): Promise<{ config?: { providers?: Record<string, unknown> } }>;
+  patchDaemonConfig(patch: { providers: Record<string, unknown> }): Promise<unknown>;
   restartServer(reason: string): Promise<unknown>;
   listProviderControls(args: { provider: string; cwd: string }): Promise<ProviderControls>;
   listUsageReports?(args: { forceRefresh: boolean }): Promise<{ reports?: UsageReport[] }>;

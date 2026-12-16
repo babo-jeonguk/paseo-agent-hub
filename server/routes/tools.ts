@@ -5,7 +5,7 @@ import type { Ctx } from "./ctx.js";
 import { paseoNotes, olderThan } from "../patchnotes.js";
 import { ToolJobs } from "../toolJobs.js";
 import { NpmLatest } from "../toolVersions.js";
-import { TOOLS, buildRows, installCommand, toolOf, updateCommand, type CheckResult, type HostProvider } from "../tools.js";
+import { TOOLS, buildRows, installCommand, toolOf, updateCommand, versionOf, type CheckResult, type HostProvider, type ToolDef } from "../tools.js";
 
 type Any = Record<string, any>;
 const INSTALL_MS = 15 * 60_000;
@@ -20,6 +20,11 @@ export function npmScript(line: string, windows: boolean): string {
   ].join("\n");
 }
 
+/** The script that prints a package's version on a host (its last line is read). */
+export function versionScript(command: string, windows: boolean): string {
+  return windows ? `${command} 2>&1 | Select-Object -Last 1` : `${command} 2>&1 | tail -n 1`;
+}
+
 /**
  * Routes: AI 도구. What each host has (Claude Code, Codex, …), whether there is a newer version, and
  * installing or updating one from here. Installs run only the commands written in server/tools.ts.
@@ -29,7 +34,25 @@ export async function toolsRoutes(app: FastifyInstance, { manager }: Ctx): Promi
   const npm = new NpmLatest();
   /** The hosts' own answers to "is there a newer version", per host and provider, with when they were asked. */
   const checks = new Map<string, Map<string, CheckResult>>();
+  /** The version of a wrapper's package on each host (the host reports the program inside it, not the package). */
+  const packageVersions = new Map<string, Map<string, string>>();
   let checkedAt: string | null = null;
+
+  /** Reads what version of a wrapper's package a host has, by asking it. */
+  async function readPackageVersion(hostId: string, tool: ToolDef): Promise<void> {
+    if (!tool.wrapper) return;
+    const conn = manager.connection(hostId);
+    try {
+      const r = await conn.runScript(versionScript(tool.wrapper.versionCommand, conn.isWindows), { marker: `__HUB_${randomBytes(6).toString("hex")}__`, timeoutMs: 30_000, onOutput: () => undefined });
+      const v = r.code === 0 ? versionOf(r.output.split("\n").pop()) : null;
+      const mine = packageVersions.get(hostId) ?? new Map<string, string>();
+      if (v) mine.set(tool.id, v);
+      else mine.delete(tool.id);
+      packageVersions.set(hostId, mine);
+    } catch {
+      /* the host cannot run it now: the version stays unknown */
+    }
+  }
 
   const providersOf = async (hostId: string): Promise<{ version: string | null; providers: HostProvider[] }> => {
     const info = (await manager.connection(hostId).daemonInfo()) as { version?: string | null; providers?: HostProvider[] };
@@ -52,7 +75,7 @@ export async function toolsRoutes(app: FastifyInstance, { manager }: Ctx): Promi
           return {
             ...base,
             paseo: { version: info.version, latest, behind: olderThan(info.version, latest) },
-            tools: buildRows(info.providers, checks.get(h.id) ?? new Map(), npmLatest, jobs.latestOf(h.id)),
+            tools: buildRows(info.providers, checks.get(h.id) ?? new Map(), npmLatest, jobs.latestOf(h.id), packageVersions.get(h.id) ?? new Map()),
             error: null as string | null,
           };
         } catch (error) {
@@ -74,7 +97,10 @@ export async function toolsRoutes(app: FastifyInstance, { manager }: Ctx): Promi
         continue;
       }
       const next = new Map<string, CheckResult>();
-      const todo = providers.filter((p) => p.available && p.canUpdate);
+      // A wrapper's version is its package's: asked of the host itself.
+      for (const t of TOOLS.filter((x) => x.wrapper && providers.find((p) => p.provider === x.id)?.available)) await readPackageVersion(hostId, t);
+      // The host's updater only knows the program inside a wrapper, so a wrapper is not asked.
+      const todo = providers.filter((p) => p.available && p.canUpdate && !toolOf(p.provider)?.wrapper);
       const worker = async () => {
         for (let p = todo.shift(); p; p = todo.shift()) {
           const r = (await Promise.race([manager.connection(hostId).maintain("check", p.provider), new Promise((res) => setTimeout(() => res(null), 25_000))]).catch(() => null)) as Any | null;
@@ -104,24 +130,30 @@ export async function toolsRoutes(app: FastifyInstance, { manager }: Ctx): Promi
       if (!host || host.status !== "online") throw Object.assign(new Error("호스트가 연결되어 있지 않습니다."), { statusCode: 409, code: "host_offline" });
       const conn = manager.connection(hostId);
       const { providers } = await providersOf(hostId);
-      const p = providers.find((x) => x.provider === tool);
-      if (!p) throw Object.assign(new Error("이 호스트가 모르는 도구입니다."), { statusCode: 404 });
       const def = toolOf(tool);
+      // A wrapper the host has not been told about yet is something to install, not an unknown tool.
+      const p = providers.find((x) => x.provider === tool) ?? (def?.wrapper ? { provider: tool, available: false, version: null, canUpdate: false } : undefined);
+      if (!p) throw Object.assign(new Error("이 호스트가 모르는 도구입니다."), { statusCode: 404 });
       let run;
       if (kind === "install") {
         if (!def) throw Object.assign(new Error("허브가 설치할 수 없는 도구입니다. 설치 방법은 해당 도구의 문서를 보세요."), { statusCode: 400, code: "not_installable" });
         if (p.available) throw Object.assign(new Error("이미 설치되어 있습니다."), { statusCode: 409, code: "already_installed" });
+        const needs = def.wrapper?.needs;
+        if (needs && !providers.find((x) => x.provider === needs)?.available) throw Object.assign(new Error(`${toolOf(needs)?.label ?? needs}가 먼저 설치되어 있어야 합니다.`), { statusCode: 409, code: "needs_other_tool" });
         const script = npmScript(installCommand(def), conn.isWindows);
         run = async (output: (t: string) => void) => {
           const r = await conn.runScript(script, { marker: `__HUB_${randomBytes(6).toString("hex")}__`, timeoutMs: INSTALL_MS, onOutput: output });
           if (r.code !== 0) throw new Error(r.code === null ? "시간이 너무 오래 걸려 멈췄습니다. 호스트에서 확인해 주세요." : `설치하지 못했습니다 (종료 코드 ${r.code}). 아래 출력을 보세요.`);
+          // A wrapper is a provider of the host's own configuration: tell the host about it.
+          if (def.wrapper) await conn.ensureProvider(def.id, def.wrapper.provider);
           // The host looks for the tool again, so it shows as installed.
           await conn.refreshProviders().catch(() => undefined);
-          return "설치했습니다.";
+          await readPackageVersion(hostId, def);
+          return def.wrapper?.after ?? "설치했습니다.";
         };
       } else {
         if (!p.available) throw Object.assign(new Error("설치되어 있지 않아 업데이트할 수 없습니다."), { statusCode: 409, code: "not_installed" });
-        if (p.canUpdate) {
+        if (p.canUpdate && !def?.wrapper) {
           run = async (output: (t: string) => void) => {
             const message = await conn.updateProviderAndWait(tool, { timeoutMs: INSTALL_MS, onOutput: output });
             await conn.refreshProviders().catch(() => undefined);
@@ -133,6 +165,7 @@ export async function toolsRoutes(app: FastifyInstance, { manager }: Ctx): Promi
             const r = await conn.runScript(script, { marker: `__HUB_${randomBytes(6).toString("hex")}__`, timeoutMs: INSTALL_MS, onOutput: output });
             if (r.code !== 0) throw new Error(r.code === null ? "시간이 너무 오래 걸려 멈췄습니다. 호스트에서 확인해 주세요." : `업데이트하지 못했습니다 (종료 코드 ${r.code}). 아래 출력을 보세요.`);
             await conn.refreshProviders().catch(() => undefined);
+            await readPackageVersion(hostId, def);
             return "업데이트했습니다.";
           };
         } else throw Object.assign(new Error("허브가 업데이트할 수 없는 도구입니다."), { statusCode: 400, code: "not_updatable" });

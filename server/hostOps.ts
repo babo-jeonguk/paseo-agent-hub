@@ -186,6 +186,17 @@ export async function agentStats(api: PaseoApi, agentId: string): Promise<{ mess
 }
 
 /**
+ * Tells the host's Paseo about a provider it does not have in its configuration (a wrapper such as
+ * mCodex); nothing happens when it already knows it. Returns whether it was added.
+ */
+export async function ensureProviderConfig(h: HostRef, id: string, config: Record<string, unknown>): Promise<boolean> {
+  const have = (await h.raw.getDaemonConfig())?.config?.providers ?? {};
+  if (id in have) return false;
+  await h.raw.patchDaemonConfig({ providers: { [id]: config } });
+  return true;
+}
+
+/**
  * Opens a throwaway Paseo terminal on the host that runs `command`. Paseo needs a workspace for a
  * terminal, but the folder can be anything that exists: a workspace's own folder may be gone, so
  * use /tmp, or on Windows the folder of the most recently active agent.

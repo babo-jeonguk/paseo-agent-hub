@@ -360,6 +360,7 @@ export type ToolRow = {
   update: "available" | "current" | "unknown";
   updateVia: "daemon" | "npm" | null;
   canInstall: boolean;
+  note: string | null;
   installLine: string | null;
   updateLine: string | null;
   docs: string | null;
