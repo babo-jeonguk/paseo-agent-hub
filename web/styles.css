@@ -25,7 +25,7 @@
 * { box-sizing: border-box; }
 html, body, #root { height: var(--app-h); margin: 0; }
 .app-shell.hk-shell { block-size: var(--app-h); }
-body { background: var(--bg); color: var(--text); font: var(--hk-text-ui); word-break: keep-all; }
+body { background: var(--bg); color: var(--text); font: var(--hk-text-ui); }
 a { color: var(--accent); text-decoration: none; }
 code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
 input, select, textarea { font: inherit; color: var(--text); background: var(--field); border: 2px solid transparent; border-radius: var(--hk-radius-md, 12px); padding: 9px 12px; width: 100%; }
@@ -107,7 +107,6 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .agent-body.split .timeline { flex: 1.3; }
 .timeline { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
 .msg.user { display: flex; justify-content: flex-end; }
-.msg.user .bubble { max-width: 80%; white-space: pre-wrap; word-break: break-word; }
 .msg.assistant { max-width: 100%; }
 .md p { word-break: break-word; }
 .md pre.code { background: var(--code); border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow: auto; }

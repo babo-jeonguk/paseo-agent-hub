@@ -9,8 +9,7 @@
 /* Right pane: the open agent. */
 .agent-page.pane .agent-head { background: transparent; border-bottom: none; }
 .agent-page.pane .agent-head-main h2 { font: var(--hk-text-heading); font-size: var(--hk-font-size-md, 17px); }
-.agent-page.pane .composer { background: transparent; border-top: none; }
-.agent-page.pane .composer textarea { background: var(--field); border-radius: var(--hk-radius-xl); }
+.agent-page.pane .composer { background: transparent; }
 .pane-actions { display: flex; align-items: center; gap: var(--hk-space-1); flex: none; }
 .pane-actions .close { font-size: 16px; line-height: 1; padding: 8px 10px; border-radius: var(--hk-radius-full); color: var(--muted); }
 .pane-actions .close:hover { background: var(--soft); color: var(--text); }
@@ -52,8 +51,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .pane-actions .icon { text-decoration: none; padding: 6px 8px; border-radius: var(--hk-radius-full); color: var(--muted); }
 .pane-actions .icon:hover { background: var(--soft); color: var(--text); }
 /* Pane header: controls on top, the title gets the full width below. */
-.agent-page.pane .agent-head { row-gap: 2px; padding-top: var(--hk-space-3); }
-.agent-page.pane .pane-actions { justify-content: flex-end; }
+.agent-page.pane .agent-head { row-gap: 2px; }
 .agent-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .agent-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-title .rename { flex: none; font-size: 13px; opacity: 0; padding: 2px 6px; border-radius: var(--hk-radius-sm); color: var(--muted); background: none; border: 0; cursor: pointer; }
@@ -68,30 +66,24 @@ body.resizing { cursor: col-resize; user-select: none; }
 .pane-slot.dragging { opacity: 0.4; }
 .hk-main.close-target { box-shadow: inset 0 0 0 3px var(--hk-color-danger-fg); border-radius: var(--hk-radius-xl); }
 /* Panes: one-line composer that grows while typing, send button on the right. */
-.agent-page.pane .composer { flex-direction: row; align-items: flex-end; gap: var(--hk-space-2); padding: var(--hk-space-2) var(--hk-space-3) var(--hk-space-3); }
-.agent-page.pane .composer textarea { flex: 1; max-height: 40%; resize: none; field-sizing: content; }
-.agent-page.pane .agent-head { padding-bottom: var(--hk-space-1); }
+.agent-page.pane .composer { border-top: none; flex-direction: row; align-items: flex-end; gap: var(--hk-space-2); padding: var(--hk-space-2) var(--hk-space-3) var(--hk-space-3); }
 /* Narrower left bar; it can be hidden entirely (☰ brings it back). */
 .app-shell .hk-sidebar__header { gap: 4px; }
-.app-shell .hk-sidebar__brand { min-width: 0; }
-.app-shell .hk-sidebar__brand { overflow: hidden; text-overflow: ellipsis; }
 /* hkaiservice sizes are in rem: 14px root scales text, spacing and controls together (17px body -> ~15px). */
 html { font-size: 14px; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 @media (pointer: coarse) {
   html { font-size: 15px; }
 }
-body { font-size: 13.5px; letter-spacing: -0.005em; }
-.app-shell { --hk-shell-header-height: 3.25rem; --hk-shell-gap: 0.625rem; }
+body { word-break: keep-all; font-size: 13.5px; letter-spacing: -0.005em; }
 .app-shell .hk-main__title { font-size: 14px; }
 .app-shell .hk-nav__item { padding-block: 6px; font-size: 13.5px; }
 .app-shell .hk-nav__item .hk-icon { width: 17px; height: 17px; }
 .shell-status { font-size: 11.5px; }
-h1 { font-size: 18px; }
 .page, .page.wide { gap: 12px; padding-top: 16px; }
 .page-header p { font-size: 12px; margin-top: 2px; }
 /* status counters */
 .cards { gap: 8px; }
-.card { padding: 9px 12px; border-radius: 10px; gap: 2px; }
+.card { padding: 9px 12px; border-radius: 10px; }
 .card-label { font-size: 12px; }
 .card-count { font-size: 19px; }
 /* toolbar */
@@ -110,12 +102,11 @@ h1 { font-size: 18px; }
 .msg.user .bubble { font-size: 13.5px; padding: 7px 11px; }
 .tool summary, .reasoning summary { font-size: 12px; padding: 5px 9px; }
 .tool-name { font-size: 12px; }
-.agent-page.pane .composer textarea { min-height: 38px; height: 38px; padding: 8px 12px; font-size: 13.5px; }
 .agent-page.pane .composer-actions .button { min-height: 38px; padding: 0 14px; font-size: 13px; }
 .pane-actions .button.small, .button.small { padding: 3px 9px; font-size: 12px; }
-.app-shell { --hk-shell-sidebar-width: 196px; }
+.app-shell { --hk-shell-header-height: 3.25rem; --hk-shell-gap: 0.625rem; --hk-shell-sidebar-width: 196px; }
 .app-shell .hk-sidebar__brand { gap: 8px; }
-.app-shell .hk-sidebar__mark { width: 26px; height: 26px; font-size: 11px; flex: none; }
+.app-shell .hk-sidebar__mark { font-size: 11px; }
 .hk-main__actions .hk-btn--sm { min-height: 30px; padding: 0 12px; font-size: 12.5px; }
 @media (pointer: coarse) {
   .hk-main__actions .hk-btn--sm { min-height: 34px; }
@@ -127,9 +118,9 @@ h1 { font-size: 18px; }
   :root:not([data-theme="light"]) { --lift: 0 1px 0 rgb(255 255 255 / 4%) inset, 0 8px 24px -12px rgb(0 0 0 / 60%); --lift-hover: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 14px 32px -12px rgb(0 0 0 / 75%); }
 }
 body, input, select, textarea, button { font-family: var(--font-ui); font-feature-settings: "ss06", "tnum" 0; }
-h1 { font-weight: 800; letter-spacing: -0.02em; }
+h1 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
 /* status counters: number in the status color */
-.card { border: 1px solid transparent; box-shadow: var(--lift); transition: transform 120ms, box-shadow 120ms, border-color 120ms; }
+.card { gap: 2px; border: 1px solid transparent; box-shadow: var(--lift); transition: transform 120ms, box-shadow 120ms, border-color 120ms; }
 .card:hover { transform: translateY(-1px); box-shadow: var(--lift-hover); }
 .card.active { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent), var(--lift); }
 .card-count { font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -141,20 +132,19 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 /* panes: floating surfaces, avatar in the header */
 .pane-slot { box-shadow: var(--lift); border: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
 .pane-slot.flash { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent), var(--lift); }
-.agent-page.pane .agent-head { align-items: center; column-gap: 10px; }
 .agent-page.pane .agent-head-main { flex: 1 1 0; min-width: 0; }
-.agent-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--soft); position: relative; }
+.agent-avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--soft); }
 .agent-avatar::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--idle); box-shadow: 0 0 0 2px var(--panel); }
 .agent-avatar.b-running::after { background: var(--accent); animation: pulse 1.4s infinite; }
 .agent-avatar.b-attention::after { background: var(--warn); }
 .agent-avatar.b-error::after { background: var(--danger); }
-.msg.user .bubble { background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 14px 14px 4px 14px; }
+.msg.user .bubble { max-width: 80%; white-space: pre-wrap; word-break: break-word; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 14px 14px 4px 14px; }
 .tool, .reasoning { border-color: color-mix(in srgb, var(--border) 70%, transparent); background: color-mix(in srgb, var(--soft) 45%, var(--panel)); border-radius: 10px; }
-.agent-page.pane .composer textarea { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
+.agent-page.pane .composer textarea { background: var(--field); border-radius: var(--hk-radius-xl); flex: 1; max-height: 40%; resize: none; field-sizing: content; min-height: 38px; height: 38px; padding: 8px 12px; font-size: 13.5px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
 .agent-page.pane .composer textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .button.primary, .hk-btn--primary { box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
 /* sidebar */
-.app-shell .hk-sidebar__mark { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #8b5cf6)); border-radius: 8px; }
+.app-shell .hk-sidebar__mark { width: 26px; height: 26px; flex: none; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #8b5cf6)); border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .card:hover, .agent-card:hover { transform: none; }
 }
@@ -180,12 +170,12 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .work-body { display: flex; flex-direction: column; gap: 4px; padding: 0 6px 6px; }
 .work-body .tool, .work-body .reasoning { background: var(--panel); }
 /* pane header: icon buttons beside the name instead of their own row */
-.agent-page.pane .agent-head { flex-wrap: nowrap; padding: 10px 8px 6px 12px; }
-.agent-page.pane .pane-actions { order: 0; flex: none; align-self: flex-start; gap: 2px; }
+.agent-page.pane .agent-head { align-items: center; column-gap: 10px; flex-wrap: nowrap; padding: 10px 8px 6px 12px; }
+.agent-page.pane .pane-actions { justify-content: flex-end; order: 0; flex: none; align-self: flex-start; gap: 2px; }
 .pane-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--muted); }
 .pane-icon:hover { background: var(--soft); color: var(--text); }
 /* toolbar: one row */
-.toolbar select { flex: 0 1 auto; max-width: 45%; }
+.toolbar select { flex: 0 1 auto; }
 @container hk-main (max-width: 640px) {
   .toolbar .search { flex: 1 1 120px; }
   .toolbar select { flex: 0 1 auto; }
@@ -194,8 +184,8 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 .login-brand img { border-radius: 11px; box-shadow: 0 8px 20px -8px color-mix(in srgb, #1d4d87 60%, transparent); }
 /* provider chips: one shape, one ink */
 .plogo { display: inline-grid; place-items: center; flex: none; vertical-align: -3px; border-radius: 5px; background: color-mix(in srgb, var(--text) 8%, transparent); color: color-mix(in srgb, var(--text) 72%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent); }
-.plogo-text { letter-spacing: -0.04em; line-height: 1; white-space: nowrap; }
-.agent-avatar { color: color-mix(in srgb, var(--text) 75%, transparent); }
+.plogo-text { line-height: 1; white-space: nowrap; }
+.agent-avatar { position: relative; color: color-mix(in srgb, var(--text) 75%, transparent); }
 .agent-avatar .plogo { background: none; box-shadow: none; width: 22px; height: 22px; }
 /* agent ⋯ menu */
 .agent-menu { position: relative; }
@@ -234,7 +224,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6
 @media (pointer: coarse) {
   .kbd-hint { display: none; }
 }
-.app-shell .hk-sidebar__brand { font-size: 13px; letter-spacing: -0.02em; white-space: nowrap; }
+.app-shell .hk-sidebar__brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; letter-spacing: -0.02em; white-space: nowrap; }
 .app-shell .hk-sidebar__brand span, .app-shell .hk-sidebar__brand { overflow: visible; text-overflow: clip; }
 
 /* Where you are: the menu shows it (accent color on the current item), so pages carry no visible
@@ -249,13 +239,18 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6
 /* Filter bar: search, selects and buttons share one height, size and corner. */
 .toolbar input, .toolbar select, .toolbar .button { block-size: 36px; min-block-size: 36px; font-size: 13.5px; line-height: 1.2; border-radius: 10px; padding-block: 0; }
 .toolbar input, .toolbar select { padding-inline: 12px; font-weight: 400; }
-.toolbar select { padding-inline-end: 30px; }
 .app-shell .hk-main__actions { margin-inline-start: auto; }
 .toolbar select {
-  appearance: none; -webkit-appearance: none;
-  font-family: inherit; letter-spacing: normal;
+  max-width: 45%;
+  padding-inline-end: 30px;
+  appearance: none;
+  -webkit-appearance: none;
+  font-family: inherit;
+  letter-spacing: normal;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8f98' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 11px center; background-size: 12px;
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 12px;
 }
 
 /* The pane's ✕ always sits at the top right of the header. When the buttons wrap below the title

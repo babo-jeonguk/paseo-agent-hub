@@ -5,7 +5,6 @@
 .terminal-screen { flex: 1; min-height: 0; padding: 6px 4px 6px 8px; overflow: hidden; background: #0b0d10; }
 .terminal-screen .xterm { height: 100%; }
 .terminal-keys { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; align-items: center; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--border); }
-.terminal-keys .chip { font-family: ui-monospace, monospace; font-size: 11.5px; }
 .terminal-empty { padding: 10px; }
 @media (pointer: fine) {
   .terminal-keys { display: none; }
@@ -19,7 +18,7 @@
   .terminal-panel { min-height: 50%; }
 }
 .agent-page.pane .agent-body.split .terminal-panel { border-left: 0; border-top: 1px solid var(--border); min-height: 40%; }
-.terminal-keys .chip { flex: none; }
+.terminal-keys .chip { font-family: ui-monospace, monospace; font-size: 11.5px; flex: none; }
 /* terminal: copy / paste buttons over the top-right of the screen */
 .terminal-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .terminal-actions { position: absolute; top: 6px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 4px; opacity: .55; transition: opacity .12s; }
