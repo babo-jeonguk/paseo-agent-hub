@@ -3,7 +3,8 @@ import { createHostClient } from "@getpaseo/client/node";
 import { authFailureOf, connectionFailureMessage, type AuthFailure } from "./probe.js";
 import { describeConnection, type SavedHost } from "./store.js";
 import { needsLogin, plain, quotaOf, toAgentView, toWorkspaceView, type AgentView, type HostHealth, type HostStatus, type HostView, type WorkspaceView } from "./views.js";
-import { HeldStore, TurnStore, attachmentOptions, type HeldImages, type UploadedFile } from "./stores.js";
+import { HeldStore, TurnStore, type HeldImages, type UploadedFile } from "./stores.js";
+import { MessageQueue, type QueueClient } from "./hostQueue.js";
 import * as ops from "./hostOps.js";
 import type { HostRef, RawClient } from "./paseoShapes.js";
 
@@ -43,16 +44,26 @@ export class HostConnection {
   providerRefresh: { at: string | null; notReady: string[] } = { at: null, notReady: [] };
   private pings: number[] = [];
   private steerProviders: string[] | null = null;
+  /** Messages waiting for a busy agent. */
+  private readonly queue: MessageQueue;
   readonly health: HostHealth = { latencyMs: null, latencyMedianMs: null, latencyAt: null, onlineSince: null, lastDropAt: null, lastDropReason: null, drops: 0 };
 
   constructor(
     public saved: SavedHost,
     private readonly emit: (event: string, payload: unknown) => void,
-    private readonly held: HeldStore,
+    held: HeldStore,
     private readonly turns: TurnStore,
     /** Replaceable in tests, so a connection can be exercised without a daemon. */
     private readonly make: { client: typeof createHostClient; api: typeof createPaseoApi } = { client: createHostClient, api: createPaseoApi },
-  ) {}
+  ) {
+    this.queue = new MessageQueue(saved.id, {
+      client: () => this.client as unknown as QueueClient | null,
+      agents: this.agents,
+      held,
+      emit,
+      send: (agentId, text, options) => this.send(agentId, text, options),
+    });
+  }
 
   view(): HostView {
     return {
@@ -229,22 +240,14 @@ export class HostConnection {
 
   private withPreview(view: AgentView): AgentView {
     const preview = this.previews.get(view.id)?.value ?? null;
-    return { ...view, preview, quota: this.quotaFrom(preview, view), needsLogin: view.status === "error" && needsLogin(view.lastError), queued: this.queuedOf(view.id), lastTurn: this.turns.get(this.saved.id, view.id) };
+    return { ...view, preview, quota: this.quotaFrom(preview, view), needsLogin: view.status === "error" && needsLogin(view.lastError), queued: this.queue.queuedOf(view.id), lastTurn: this.turns.get(this.saved.id, view.id) };
   }
-
-  /**
-   * Messages Paseo holds until the running turn ends ("queue" sends). The hub follows each busy
-   * agent's queue through the daemon's queue subscription and stops following once it is empty
-   * and the agent is idle.
-   */
-  private readonly queued = new Map<string, Array<{ id: string; text: string; at: string; held?: boolean }>>();
-  private readonly queueSubs = new Map<string, { stop: () => void; idleTimer?: NodeJS.Timeout }>();
 
   async send(agentId: string, text: string, options: Any): Promise<{ queued: boolean }> {
     if (!this.client) throw Object.assign(new Error("Host is not connected"), { statusCode: 503 });
     const receipt: Any = await this.client.sendAgentMessage(agentId, text, options ?? {});
     const queued = receipt?.deliveryStatus === "queued";
-    if (queued) this.watchQueue(agentId);
+    if (queued) this.queue.watch(agentId);
     return { queued };
   }
 
@@ -265,156 +268,18 @@ export class HostConnection {
     return true;
   }
 
-  private watchQueue(agentId: string): void {
-    if (!this.client || this.queueSubs.has(agentId)) return;
-    let store: Any;
-    try {
-      store = this.client.agentQueue(agentId);
-    } catch {
-      return; // host too old for queue sync
-    }
-    const apply = () => {
-      const snap = store.getSnapshot();
-      const data = snap?.data;
-      const items = ((data?.items ?? []) as Any[])
-        .slice()
-        .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
-        .map((q) => ({ id: q.id, text: String(q.text ?? ""), at: q.enqueuedAt ?? new Date().toISOString(), ...(data?.meta?.held ? { held: true } : {}) }));
-      const before = JSON.stringify(this.queued.get(agentId) ?? []);
-      if (items.length) this.queued.set(agentId, items);
-      else this.queued.delete(agentId);
-      if (JSON.stringify(items) !== before) this.refreshQueued(agentId);
-      this.maybeUnwatch(agentId);
-    };
-    const unsubscribe = store.subscribe(apply);
-    this.queueSubs.set(agentId, { stop: unsubscribe });
-    apply();
-  }
-
-  /** Stop following a queue once it is empty and the agent has been idle for a bit. */
-  private maybeUnwatch(agentId: string): void {
-    const sub = this.queueSubs.get(agentId);
-    if (!sub) return;
-    clearTimeout(sub.idleTimer);
-    const view = this.agents.get(agentId);
-    const busy = view && (view.status === "running" || view.status === "initializing");
-    if (busy || this.queued.get(agentId)?.length) return;
-    sub.idleTimer = setTimeout(() => {
-      const again = this.agents.get(agentId);
-      if ((again && (again.status === "running" || again.status === "initializing")) || this.queued.get(agentId)?.length) return;
-      sub.stop();
-      this.queueSubs.delete(agentId);
-    }, 30_000);
-  }
-
-  private refreshQueued(agentId: string): void {
-    const view = this.agents.get(agentId);
-    if (!view) return;
-    const next = { ...view, queued: this.queuedOf(agentId) };
-    this.agents.set(agentId, next);
-    this.emit("agent", next);
-  }
-
-  /** Paseo's own queue first (it goes in next), then what the hub is holding back. */
-  private queuedOf(agentId: string): AgentView["queued"] {
-    // Images stay on the hub; browsers only need to know how many there are.
-    const hub = this.held.list(this.saved.id, agentId).map(({ images, files, messageId: _id, ...q }) => ({ ...q, hub: true, ...(images?.length ? { images: images.length } : {}), ...(files?.length ? { files: files.length } : {}) }));
-    return [...(this.queued.get(agentId) ?? []), ...hub];
-  }
-
-  /**
-   * "One at a time" queueing: the hub keeps messages and hands Paseo the next one only after the
-   * agent has finished the previous turn, so each message gets its own turn (Paseo would deliver
-   * everything it holds together).
-   */
+  // ---- messages waiting for a busy agent (hostQueue.ts) ----
   hold(agentId: string, text: string, attached?: HeldImages): void {
-    this.held.add(this.saved.id, agentId, text, attached);
-    this.refreshQueued(agentId);
+    this.queue.hold(agentId, text, attached);
   }
-
-  private readonly dispatching = new Map<string, number>();
-  private dispatchNext(view: AgentView): void {
-    const next = this.held.list(this.saved.id, view.id)[0];
-    if (!next || !this.client) return;
-    const idle = view.status === "idle" && !(view.pendingPermissions as unknown[]).length && !this.queued.get(view.id)?.length;
-    const since = this.dispatching.get(view.id);
-    if (!idle || (since && Date.now() - since < 20_000)) return;
-    this.dispatching.set(view.id, Date.now());
-    this.client
-      .sendAgentMessage(view.id, next.text, {
-        activeTurnBehavior: "queue",
-        ...attachmentOptions(next),
-      })
-      .then(() => {
-        this.held.remove(this.saved.id, view.id, next.id);
-        this.refreshQueued(view.id);
-      })
-      .catch(() => this.dispatching.delete(view.id));
+  withdrawQueued(agentId: string, id: string): Promise<boolean> {
+    return this.queue.withdraw(agentId, id);
   }
-
-  /** Follow the queue of every busy agent; idle ones are only checked when something was queued. */
-  private settleQueued(view: AgentView): void {
-    if (view.status === "running" || view.status === "initializing") {
-      this.dispatching.delete(view.id);
-      this.watchQueue(view.id);
-    } else {
-      this.maybeUnwatch(view.id);
-      this.dispatchNext(view);
-    }
+  promoteQueued(agentId: string, id: string, behavior: "steer" | "interrupt"): Promise<boolean> {
+    return this.queue.promote(agentId, id, behavior);
   }
-
-  /** On connect, hand over anything held for agents that are already idle. */
-  private resumeHeld(): void {
-    for (const view of this.agents.values()) if (this.held.list(this.saved.id, view.id).length) this.dispatchNext(view);
-  }
-
-  async withdrawQueued(agentId: string, id: string): Promise<boolean> {
-    if (this.held.remove(this.saved.id, agentId, id)) {
-      this.refreshQueued(agentId);
-      return true;
-    }
-    if (!this.client) throw Object.assign(new Error("Host is not connected"), { statusCode: 503 });
-    const r: Any = await this.client.withdrawAgentQueueItem(agentId, id);
-    return Boolean(r?.withdrawn);
-  }
-
-  /** Send a held message right away: join the running turn, or stop it and start with this one. */
-  async promoteQueued(agentId: string, id: string, behavior: "steer" | "interrupt"): Promise<boolean> {
-    if (!this.client) throw Object.assign(new Error("Host is not connected"), { statusCode: 503 });
-    const mine = this.held.list(this.saved.id, agentId).find((q) => q.id === id);
-    if (mine) {
-      await this.client.sendAgentMessage(agentId, mine.text, {
-        activeTurnBehavior: behavior,
-        ...attachmentOptions(mine),
-      });
-      this.held.remove(this.saved.id, agentId, id);
-      this.refreshQueued(agentId);
-      return true;
-    }
-    const r: Any = await this.client.promoteAgentQueueItem(agentId, id, behavior);
-    return Boolean(r?.promoted);
-  }
-
-  /**
-   * Edit a held message in place: withdraw it and every message behind it, then queue the edited
-   * text and the rest again in the same order (Paseo has no edit call).
-   */
-  async editQueued(agentId: string, id: string, text: string): Promise<void> {
-    if (this.held.edit(this.saved.id, agentId, id, text)) {
-      this.refreshQueued(agentId);
-      return;
-    }
-    if (!this.client) throw Object.assign(new Error("Host is not connected"), { statusCode: 503 });
-    const list = this.queued.get(agentId) ?? [];
-    const at = list.findIndex((q) => q.id === id);
-    if (at < 0) throw Object.assign(new Error("이미 전달되었거나 없는 메시지입니다."), { statusCode: 409 });
-    const tail = list.slice(at);
-    const taken: typeof tail = [];
-    for (const q of tail) {
-      if (await this.withdrawQueued(agentId, q.id)) taken.push(q);
-      else if (q.id === id) throw Object.assign(new Error("이미 전달되기 시작한 메시지입니다."), { statusCode: 409 });
-    }
-    for (const q of taken) await this.send(agentId, q.id === id ? text : q.text, { activeTurnBehavior: "queue" });
+  editQueued(agentId: string, id: string, text: string): Promise<void> {
+    return this.queue.edit(agentId, id, text);
   }
 
   /** Re-reads the end of the timeline when an agent changed, a few at a time and debounced. */
@@ -717,7 +582,7 @@ export class HostConnection {
       this.emit("host", this.view());
     };
     applyAgents(agents.entries);
-    this.resumeHeld();
+    this.queue.resumeHeld();
     agents.subscription.subscribe({
       snapshot: ({ entries }: Any) => applyAgents(entries),
       update: (message: Any) => {
@@ -729,7 +594,7 @@ export class HostConnection {
             this.agents.delete(view.id);
             this.emit("agent_rm", { hostId, agentId: view.id });
           } else {
-            this.settleQueued(view);
+            this.queue.settle(view);
             const before = this.agents.get(view.id);
             const started = before?.turnStartedAt ?? (before?.status === "running" ? before.lastUserMessageAt : null);
             if (before?.status === "running" && view.status !== "running" && started)
@@ -776,16 +641,7 @@ export class HostConnection {
         /* already gone */
       }
     }
-    for (const sub of this.queueSubs.values()) {
-      clearTimeout(sub.idleTimer);
-      try {
-        sub.stop();
-      } catch {
-        /* connection already gone */
-      }
-    }
-    this.queueSubs.clear();
-    this.queued.clear();
+    this.queue.reset();
     const client = this.client;
     this.client = null;
     this.api = null;
