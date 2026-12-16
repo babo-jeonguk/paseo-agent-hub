@@ -5,11 +5,13 @@ import { api, type AttachedFile } from "../../api";
 import { fileIcon, sizeText } from "../../attach";
 import { CopyButton } from "../../components/Copy";
 import { SaveToRecord } from "../../components/SaveToRecord";
+import { AgentCtx, attachedFor } from "./context";
+import { UserMessage } from "./usermsg";
 import { Modal } from "../../components/Modal";
 import { type TimelineItem } from "../../types";
 import { usePrefs } from "../../hooks";
 import { canSpeak, speak, stopSpeaking, useSpeaking } from "../../speech";
-import { Linkify, Markdown } from "../../components/Markdown";
+import { Markdown } from "../../components/Markdown";
 
 export interface Row {
   key: string;
@@ -36,32 +38,6 @@ export function appendItem(rows: Row[], item: TimelineItem, timestamp: string, k
     }
   }
   return [...rows, { key, item, timestamp }];
-}
-
-/** What the hub remembers of a message's pictures and files; lookups from all visible messages go in one request. */
-type Attached = { thumbs: string[]; files: AttachedFile[] };
-const attachedCache = new Map<string, Promise<Attached>>();
-
-let attachedQueue: Array<{ id: string; resolve: (v: Attached) => void }> = [];
-
-function attachedFor(id: string): Promise<Attached> {
-  let hit = attachedCache.get(id);
-  if (!hit) {
-    hit = new Promise((resolve) => {
-      attachedQueue.push({ id, resolve });
-      if (attachedQueue.length === 1)
-        setTimeout(() => {
-          const batch = attachedQueue;
-          attachedQueue = [];
-          api
-            .thumbs(batch.map((b) => b.id))
-            .then((r) => batch.forEach((b) => b.resolve({ thumbs: r.thumbs[b.id] ?? [], files: r.files?.[b.id] ?? [] })))
-            .catch(() => batch.forEach((b) => b.resolve({ thumbs: [], files: [] })));
-        }, 30);
-    });
-    attachedCache.set(id, hit);
-  }
-  return hit;
 }
 
 /** The pictures and files that went with a message the hub sent. */
@@ -104,9 +80,6 @@ function HubAttachments({ messageId }: { messageId: string }) {
   );
 }
 
-/** Which agent the timeline belongs to, for loading attached images. */
-export const AgentCtx = createContext<{ hostId: string; agentId: string } | null>(null);
-
 function MessageImages({ images }: { images: Array<{ path: string; fileName?: string }> }) {
   const ctx = useContext(AgentCtx);
   const [zoom, setZoom] = useState<string | null>(null);
@@ -143,11 +116,7 @@ export function TimelineRow({ item }: { item: TimelineItem }) {
       return (
         <div className="msg user">
           {item.images?.length ? <MessageImages images={item.images} /> : item.messageId ? <HubAttachments messageId={item.messageId} /> : null}
-          {item.text ? (
-            <div className="bubble">
-              <Linkify text={item.text} />
-            </div>
-          ) : null}
+          {item.text ? <UserMessage item={item} /> : null}
         </div>
       );
     case "assistant_message":

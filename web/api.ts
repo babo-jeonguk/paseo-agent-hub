@@ -176,6 +176,7 @@ export const api = {
       ...(behavior ? { behavior } : {}),
       ...(behavior === "queue" && oneByOne ? { oneByOne: true } : {}),
     }),
+  rewind: (hostId: string, agentId: string, messageId: string, mode: "conversation" | "files" | "both") => request<{ ok: boolean }>("POST", `${agentPath(hostId, agentId)}/rewind`, { messageId, mode }),
   reload: (hostId: string, agentId: string) => request<{ ok: boolean }>("POST", `${agentPath(hostId, agentId)}/reload`, {}),
   retry: (hostId: string, agentId: string) => request<{ text: string }>("POST", `${agentPath(hostId, agentId)}/retry`, {}),
   toolCall: (hostId: string, agentId: string, callId: string) => request<unknown>("GET", `${agentPath(hostId, agentId)}/tool/${encodeURIComponent(callId)}`),

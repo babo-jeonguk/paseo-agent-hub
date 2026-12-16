@@ -11,7 +11,8 @@ import { useLive, useTimelineEvents, type TimelineMessage } from "../live";
 import { href, navigate, backHref, isOpen, toolHref } from "../router";
 import { BUCKET_LABEL, bucketOf, statusLabel, formatAgo, noteOf, type Cursor, type TimelineEntry } from "../types";
 
-import { type Row, appendItem, AgentCtx, TimelineRow, groupWork, WorkGroup, ShownImages, shownImages } from "./agent/timeline";
+import { type Row, appendItem, TimelineRow, groupWork, WorkGroup, ShownImages, shownImages } from "./agent/timeline";
+import { AgentCtx } from "./agent/context";
 import { Composer } from "./agent/composer";
 import { AgentMenu, ModeChip, AutoAcceptChip, StarButton, ModelPicker } from "./agent/controls";
 import { QueuedMessages } from "./agent/queued";
@@ -122,8 +123,8 @@ export function AgentPage({
     if (event.type === "timeline" && event.item) {
       seq.current += 1;
       setRows((current) => appendItem(current, event.item, message.timestamp ?? new Date().toISOString(), `l${message.seq ?? seq.current}`));
-    } else if (event.type === "replacement" || event.type === "subscription_restored") {
-      // The host rewrote the timeline: read it from the host, not from the hub's memory.
+    } else if (event.type === "replacement" || event.type === "subscription_restored" || event.type === "rewind") {
+      // The host rewrote the timeline (or took the chat back to an earlier message): read it from the host, not from the hub's memory.
       void loadTimeline(hostId, agentId, true).then((page) => {
         setRows(toRows(page.entries));
         setOlder({ cursor: page.startCursor, hasOlder: page.hasOlder });

@@ -4,7 +4,8 @@ import { api, type Subagent } from "../../api";
 import { Modal } from "../../components/Modal";
 import { useNow } from "../../hooks";
 import { formatAgo, type Agent } from "../../types";
-import { AgentCtx, TimelineRow, WorkGroup, appendItem, groupWork, type Row } from "./timeline";
+import { AgentCtx } from "./context";
+import { TimelineRow, WorkGroup, appendItem, groupWork, type Row } from "./timeline";
 
 const STATUS: Record<Subagent["status"], string> = { running: "실행 중", completed: "끝남", failed: "실패", canceled: "취소됨" };
 
@@ -64,7 +65,7 @@ function SubagentChat({ agent, sub }: { agent: Agent; sub: Subagent }) {
     };
   }, [agent.hostId, agent.id, sub.id, current.status]);
   return (
-    <AgentCtx.Provider value={{ hostId: agent.hostId, agentId: agent.id }}>
+    <AgentCtx.Provider value={{ hostId: agent.hostId, agentId: agent.id, readOnly: true }}>
     <ImageSource.Provider value={agent.cwd ? { hostId: agent.hostId, agentId: agent.id, cwd: agent.cwd } : null}>
       <div className="subagent-chat">
         {error ? <p className="error small">{error}</p> : null}

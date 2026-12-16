@@ -7,6 +7,7 @@ import { SnippetPicker } from "../../automation";
 import { useDictation } from "../../speech";
 import { originalOf, prepareImage } from "../../images";
 import { MAX_PICTURES, isPicture, skippedText, type Dropped } from "../../attach";
+import { onComposeRequest, withAdded } from "../../compose";
 import { useDraftPictures, useFileUploads } from "../../draftHooks";
 import { DropOverlay, FileChips, useFileDrop } from "./attach";
 
@@ -139,6 +140,22 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
     setInterim(partial);
   });
   useEffect(() => setText(sessionStorage.getItem(draftKey) ?? ""), [draftKey]);
+  // A menu elsewhere on the chat (a sent message's 입력칸에 넣기) puts text in here.
+  useEffect(
+    () =>
+      onComposeRequest(hostId, agentId, (added) => {
+        const next = withAdded(sessionStorage.getItem(draftKey) ?? "", added);
+        sessionStorage.setItem(draftKey, next);
+        setText(next);
+        requestAnimationFrame(() => {
+          const t = box.current;
+          if (!t) return;
+          t.focus({ preventScroll: true });
+          t.setSelectionRange(next.length, next.length);
+        });
+      }),
+    [hostId, agentId, draftKey],
+  );
   // Phones: the box grows with its text (typed, dictated, a saved draft, or emptied after sending).
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {

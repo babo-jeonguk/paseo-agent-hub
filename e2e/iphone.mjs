@@ -100,6 +100,18 @@ if (wk) {
         await g.evaluate(() => localStorage.removeItem("agent-hub:folded-boxes"));
         await gc.close();
       });
+      if (agents.length && scale === 1) await check(`${name}: tapping a message you sent opens a sheet that fits the screen`, async () => {
+        const mc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const m = await mc.newPage();
+        await m.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await m.waitForSelector(".msg.user .bubble.tappable");
+        await m.locator(".msg.user .bubble.tappable").last().tap();
+        await m.waitForSelector(".user-menu");
+        const fit = await m.evaluate(() => { const r = document.querySelector(".user-menu").getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), bottom: Math.round(innerHeight - r.bottom), top: Math.round(r.top), hscroll: document.documentElement.scrollWidth > innerWidth + 1 }; });
+        assert(fit.left >= 0 && fit.right >= 0 && fit.bottom >= 0 && fit.top >= 0 && !fit.hscroll, JSON.stringify(fit));
+        await m.keyboard.press("Escape");
+        assert((await m.locator(".user-menu").count()) === 0, "closes");
+        await mc.close();
+      });
       if (agents.length && scale === 1) await check(`${name}: the 📎 button takes any file (no filter), and the file shows on the message box`, async () => {
         const fc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
         const f = await fc.newPage();

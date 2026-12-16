@@ -1,7 +1,85 @@
-import { B, LONG_QUESTION, agents, api, assert, browser, check, injectQuestion, questionFit, sleep, storageState } from "./lib.mjs";
+import { B, LONG_QUESTION, agents, api, assert, browser, check, injectQuestion, injectRewind, questionFit, sleep, storageState, token } from "./lib.mjs";
 
 /** The conversation: questions, panes, the message box, subagents, terminals, voice, reload. Runs once per window size (desktop, desktop dark, phone) on the shared page `p`. */
 export default async function ({ p, w, h, label, dark }) {
+  if (agents.length && w > 900 && !dark) await check(`${label}: tapping a message you sent opens a menu: copy, send again, into the message box; Kiro cannot rewind`, async () => {
+    const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+    let sent = null;
+    await v.route("**/agents/*/send", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { ok: true, queued: false } }); });
+    await v.goto(B + "/"); await v.waitForSelector(".app-shell");
+    await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".msg.user .bubble.tappable");
+    const bubble = v.locator(".msg.user .bubble.tappable").last();
+    const text = (await bubble.innerText()).trim();
+    await bubble.click();
+    await v.waitForSelector(".user-menu");
+    const items = await v.locator(".user-menu button").allInnerTexts();
+    assert(["복사", "다시 보내기", "입력칸에 넣기"].every((t) => items.some((i) => i.includes(t))), `menu: ${items.join(" | ")}`);
+    assert(!items.some((i) => i.includes("되돌리기")), "an agent that cannot rewind is not offered it");
+    // Esc and a click outside close it; the box gets the message after a draft that is already there.
+    await v.keyboard.press("Escape");
+    assert((await v.locator(".user-menu").count()) === 0, "Esc closes the menu");
+    await v.locator(".composer textarea").fill("초안");
+    await bubble.click(); await v.locator(".user-menu button", { hasText: "입력칸에 넣기" }).click();
+    assert((await v.locator(".composer textarea").inputValue()) === `초안\n\n${text}`, `box: ${JSON.stringify(await v.locator(".composer textarea").inputValue())}`);
+    assert((await v.locator(".user-menu").count()) === 0, "the menu closes after 입력칸에 넣기");
+    await v.locator(".composer textarea").fill("");
+    // Send again: the same words, as a new message.
+    await bubble.click(); await v.locator(".user-menu button", { hasText: "다시 보내기" }).click();
+    for (let i = 0; i < 30 && !sent; i++) await v.waitForTimeout(100);
+    assert(sent?.text === text, `sent again: ${JSON.stringify(sent)?.slice(0, 120)}`);
+    await v.waitForFunction(() => !document.querySelector(".user-menu"), null, { timeout: 4000 });
+    // Selecting the words (to copy part of them) is not a tap.
+    // (A real drag over the words ends in a click with the words still selected; a plain click would clear the selection first.)
+    await bubble.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); getSelection().removeAllRanges(); getSelection().addRange(r); el.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    assert((await v.locator(".user-menu").count()) === 0, "selected text does not open the menu");
+    assert((await bubble.evaluate((el) => getComputedStyle(el).userSelect)) === "text", "the words of a message can be selected");
+    // The hub refuses what the agent cannot do, and an agent that is not there.
+    const post = (path, body) => fetch(B + path, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const base = `/api/hosts/${agents[0].hostId}/agents`;
+    const refused = await post(`${base}/${agents[0].agentId}/rewind`, { messageId: "m", mode: "conversation" });
+    assert(refused.status === 400 && (await refused.json()).code === "rewind_unsupported", "Kiro cannot be rewound");
+    assert((await post(`${base}/nope/rewind`, { messageId: "m", mode: "both" })).status === 404, "unknown agent");
+    assert((await post(`${base}/${agents[0].agentId}/rewind`, { messageId: "m", mode: "everything" })).status === 400, "unknown mode");
+    await v.close();
+  });
+  if (agents.length && w > 900 && !dark) await check(`${label}: 이 메시지로 되돌리기 asks first, says why when it fails, and puts the message back in the box`, async () => {
+    const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+    await v.addInitScript(injectRewind, { id: agents[0].agentId });
+    const calls = [];
+    let answer = { status: 409, json: { error: "이 메시지는 되돌릴 수 없는 위치입니다.", code: "rewind_failed" } };
+    await v.route("**/agents/*/rewind", (r) => { calls.push(r.request().postDataJSON()); return r.fulfill(answer); });
+    await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".msg.user .bubble.tappable");
+    const bubble = v.locator(".msg.user .bubble.tappable").last();
+    const text = (await bubble.innerText()).trim();
+    const open = async () => { await bubble.click(); await v.locator(".user-menu button", { hasText: "이 메시지로 되돌리기" }).click(); };
+    await open();
+    const modes = await v.locator(".user-menu button").allInnerTexts();
+    assert(["대화만", "파일만", "대화와 파일 모두"].every((t) => modes.some((m) => m.includes(t))), `modes: ${modes.join(" | ")}`);
+    // Asked first: nothing is sent until the red button.
+    await v.locator(".user-menu button", { hasText: "대화와 파일 모두" }).click();
+    assert(/되돌릴 수 없습니다/.test(await v.locator(".user-menu").innerText()) && calls.length === 0, "asks before doing it");
+    await v.locator(".user-menu button", { hasText: "취소" }).click();
+    assert(calls.length === 0 && /직전으로 되돌리기/.test(await v.locator(".user-menu").innerText()), "cancel goes back, nothing was sent");
+    // The host says no: the reason shows, the menu stays, the box is untouched.
+    await v.locator(".user-menu button", { hasText: "대화만" }).click();
+    await v.locator(".user-menu button", { hasText: /^되돌리기$/ }).click();
+    await v.waitForFunction(() => /되돌릴 수 없는 위치/.test(document.querySelector(".user-menu")?.innerText ?? ""));
+    assert(calls.length === 1 && calls[0].mode === "conversation" && calls[0].messageId, `asked once: ${JSON.stringify(calls)}`);
+    assert((await v.locator(".composer textarea").inputValue()) === "", "a failed rewind leaves the box alone");
+    // It works: the message is in the box to be changed. Files only leaves the box alone.
+    answer = { status: 200, json: { ok: true } };
+    await v.locator(".user-menu button", { hasText: "대화와 파일 모두" }).click();
+    await v.locator(".user-menu button", { hasText: /^되돌리기$/ }).click();
+    await v.waitForFunction(() => !document.querySelector(".user-menu"));
+    assert(calls.at(-1).mode === "both" && (await v.locator(".composer textarea").inputValue()) === text, `box: ${JSON.stringify(await v.locator(".composer textarea").inputValue())}`);
+    await v.locator(".composer textarea").fill("");
+    await open();
+    await v.locator(".user-menu button", { hasText: "파일만" }).click();
+    await v.locator(".user-menu button", { hasText: /^되돌리기$/ }).click();
+    await v.waitForFunction(() => !document.querySelector(".user-menu"));
+    assert(calls.at(-1).mode === "files" && (await v.locator(".composer textarea").inputValue()) === "", "files only does not touch the box");
+    await v.close();
+  });
   if (agents.length && w > 900 && !dark) await check(`${label}: 저장 under a reply opens a small menu, the buttons beside it stay put, 메모로 saves it`, async () => {
     const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
     await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".msg.assistant .msg-save");

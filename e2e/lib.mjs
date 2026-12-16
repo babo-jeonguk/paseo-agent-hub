@@ -67,6 +67,13 @@ function injectQuestion({ q, id }) {
     if ((m.t === "state" || m.t === "agents") && m.agents) m.agents.forEach(fix); if (m.t === "agent") fix(m.agent); return JSON.stringify(m); } catch { return data; } };
   window.WebSocket = class extends Orig { set onmessage(fn) { super.onmessage = (ev) => fn({ data: patch(ev.data) }); } };
 }
+/** Lets the first agent be taken back to an earlier message (as a Claude agent can; Kiro cannot). */
+function injectRewind({ id }) {
+  const Orig = window.WebSocket;
+  const fix = (a) => { if (a && a.id === id) a.rewind = { conversation: true, files: true, both: true }; };
+  const patch = (data) => { try { const m = JSON.parse(data); if ((m.t === "state" || m.t === "agents") && m.agents) m.agents.forEach(fix); if (m.t === "agent") fix(m.agent); return JSON.stringify(m); } catch { return data; } };
+  window.WebSocket = class extends Orig { set onmessage(fn) { super.onmessage = (ev) => fn({ data: patch(ev.data) }); } };
+}
 /** Many agents in a few groups (copies of the first real agent), for the phone group screen. */
 function injectGroups() {
   const GROUPS = [{ id: "e2e-g1", name: "운영", color: "blue" }, { id: "e2e-g2", name: "허브 개발", color: "green" }, { id: "e2e-g3", name: "리서치", color: "purple" }];
@@ -165,6 +172,6 @@ async function page(width, height, dark = false) {
 }
 const box = (p, sel) => p.locator(sel).first().boundingBox();
 
-export { B, LONG_QUESTION, agents, api, assert, box, browser, check, children, cleanup, exe, injectGroups, injectQuestion, page, questionFit, root, sleep, storageState, token, work };
+export { B, LONG_QUESTION, agents, api, assert, box, browser, check, children, cleanup, exe, injectGroups, injectQuestion, injectRewind, page, questionFit, root, sleep, storageState, token, work };
 /** Checks passed so far, and the names of the failed ones. */
 export const results = () => ({ passed, failures });

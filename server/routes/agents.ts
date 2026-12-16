@@ -144,6 +144,24 @@ export async function agentsRoutes(app: FastifyInstance, { manager, thumbs, uplo
     return { text: text.slice(0, 200) };
   });
 
+  /**
+   * 이 메시지로 되돌리기: the agent goes back to just before one of its user messages. That message and
+   * everything after it leave the conversation; with "files" or "both" the files go back as well.
+   * Which of the three an agent can do is up to its provider (agent.rewind).
+   */
+  app.post("/api/hosts/:hostId/agents/:agentId/rewind", async (request) => {
+    const { hostId, agentId } = request.params as Record<string, string>;
+    const { messageId, mode } = z.object({ messageId: z.string().min(1).max(200), mode: z.enum(["conversation", "files", "both"]) }).parse(request.body);
+    const view = manager.agents().find((a) => a.hostId === hostId && a.id === agentId);
+    if (!view) throw Object.assign(new Error("에이전트를 찾을 수 없습니다."), { statusCode: 404 });
+    if (!view.rewind[mode]) throw Object.assign(new Error("이 에이전트는 그 방식으로 되돌릴 수 없습니다."), { statusCode: 400, code: "rewind_unsupported" });
+    if (view.status === "running" || view.status === "initializing") throw Object.assign(new Error("작업이 끝난 뒤에 되돌릴 수 있습니다."), { statusCode: 409, code: "rewind_busy" });
+    await manager.connection(hostId).rewind(agentId, messageId, mode);
+    request.log.warn({ hostId, agentId, mode }, "agent rewound to a message");
+    timelineCache.forget(hostId, agentId);
+    return { ok: true };
+  });
+
   /** One tool call in full (the list clips long output). */
   app.get("/api/hosts/:hostId/agents/:agentId/tool/:callId", async (request) => {
     const { hostId, agentId, callId } = request.params as Record<string, string>;

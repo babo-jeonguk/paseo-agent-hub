@@ -268,6 +268,14 @@ export class HostConnection {
     return true;
   }
 
+  /** Takes the agent back to just before one of its user messages (the message and what came after are gone). */
+  async rewind(agentId: string, messageId: string, mode: "conversation" | "files" | "both"): Promise<void> {
+    if (!this.client) throw Object.assign(new Error("Host is not connected"), { statusCode: 503 });
+    // The daemon says no either as an answer (ok: false) or as an error; both mean this message cannot be gone back to.
+    const done: Any = await this.client.rewindAgent(agentId, messageId, mode).catch((error: Error) => ({ ok: false, error: error.message }));
+    if (!done?.ok) throw Object.assign(new Error(done?.error || "되돌리지 못했습니다."), { statusCode: 409, code: "rewind_failed" });
+  }
+
   // ---- messages waiting for a busy agent (hostQueue.ts) ----
   hold(agentId: string, text: string, attached?: HeldImages): void {
     this.queue.hold(agentId, text, attached);
