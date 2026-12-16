@@ -32,7 +32,7 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--f
 textarea { resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--hk-color-border-focus); }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-h1 { font-size: 22px; margin: 0; }
+h1 { margin: 0; }
 h2 { font-size: 17px; margin: 0; }
 h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
 .muted { color: var(--muted); }
@@ -40,7 +40,7 @@ h3 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
 .center { text-align: center; padding: 24px; }
 .error { color: var(--danger); }
 .spacer { flex: 1; }
-.app { display: flex; flex-direction: column; height: 100%; }
+.app { display: flex; flex-direction: column; }
 .badge.warn { background: var(--danger); }
 .badge { background: var(--warn); color: #fff; font-size: 11px; border-radius: 999px; padding: 0 7px; line-height: 18px; }
 .conn { font-size: 12px; }
@@ -75,17 +75,13 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .dot.host-offline, .dot.host-error { background: var(--danger); }
 .dot.host-disabled { background: var(--idle); }
 @keyframes pulse { 50% { opacity: .35; } }
-.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.card { text-align: left; border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; color: var(--text); }
-.card.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.card-label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
-.card-count { font-size: 24px; font-weight: 700; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.toolbar .search { flex: 1; min-width: 220px; }
+.cards { display: grid; grid-template-columns: repeat(4, 1fr); }
+.card { text-align: left; background: var(--panel); cursor: pointer; display: flex; flex-direction: column; font: inherit; color: var(--text); }
+.card-label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.toolbar { display: flex; gap: 8px; align-items: center; }
 .toolbar select { width: auto; }
-.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.segmented button { border: none; background: var(--panel); padding: 7px 12px; cursor: pointer; font: inherit; color: var(--muted); }
-.segmented button.active { background: var(--soft); color: var(--text); font-weight: 600; }
+.segmented { border: 1px solid var(--border); overflow: hidden; }
+.segmented button { border: none; background: var(--panel); font: inherit; }
 .check { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 13px; }
 .check input { width: auto; }
 .group { display: flex; flex-direction: column; }
@@ -111,16 +107,16 @@ main { flex: 1; min-height: 0; overflow: auto; }
 .agent-body.split .timeline { flex: 1.3; }
 .timeline { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
 .msg.user { display: flex; justify-content: flex-end; }
-.msg.user .bubble { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); border-radius: 12px; padding: 8px 12px; max-width: 80%; white-space: pre-wrap; word-break: break-word; }
+.msg.user .bubble { max-width: 80%; white-space: pre-wrap; word-break: break-word; }
 .msg.assistant { max-width: 100%; }
-.md p { margin: 6px 0; word-break: break-word; }
+.md p { word-break: break-word; }
 .md pre.code { background: var(--code); border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow: auto; }
 .md code { background: var(--code); padding: 1px 4px; border-radius: 4px; }
 .md pre code { background: none; padding: 0; }
 .md table { border-collapse: collapse; margin: 6px 0; }
 .md th, .md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; }
 .md blockquote { border-left: 3px solid var(--border); margin: 6px 0; padding-left: 10px; color: var(--muted); }
-.md h3, .md h4, .md h5, .md h6 { color: var(--text); margin: 10px 0 4px; font-size: 14px; }
+.md h3, .md h4, .md h5, .md h6 { color: var(--text); margin: 10px 0 4px; }
 .md ul, .md ol { margin: 4px 0; padding-left: 22px; }
 .reasoning, .tool { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .reasoning summary, .tool summary { cursor: pointer; padding: 6px 10px; color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; list-style: none; }
@@ -186,14 +182,14 @@ label.checkbox input { width: auto; }
 }
 .segmented.big button { padding: 8px 16px; font-size: 14px; }
 .check.right { align-self: flex-end; }
-.pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; border-radius: 999px; background: var(--soft); color: var(--muted); white-space: nowrap; }
 .pill.attention { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .pill.running { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
 .pill.error { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
 .pill.small { font-size: 10px; padding: 1px 6px; }
 .picker { position: relative; }
-.picker-button { font: inherit; font-size: 11px; border: 1px dashed var(--border); background: transparent; color: var(--muted); border-radius: 6px; padding: 2px 7px; cursor: pointer; white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
-.picker-button[class*="c-"] { border-style: solid; border-color: color-mix(in srgb, var(--g) 50%, var(--border)); color: var(--g); background: color-mix(in srgb, var(--g) 8%, transparent); }
+.picker-button { font: inherit; border: 1px dashed var(--border); background: transparent; color: var(--muted); border-radius: 6px; cursor: pointer; white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.picker-button[class*="c-"] { border-style: solid; border-color: color-mix(in srgb, var(--g) 50%, var(--border)); background: color-mix(in srgb, var(--g) 8%, transparent); }
 .picker-menu { position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 20; min-width: 190px; display: flex; flex-direction: column; padding: 6px; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / 14%); }
 .picker-menu button { display: flex; align-items: center; gap: 8px; text-align: left; font: inherit; font-size: 13px; border: 0; background: none; color: var(--text); padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .picker-menu button:hover, .picker-menu button.active { background: var(--soft); }
@@ -203,19 +199,16 @@ label.checkbox input { width: auto; }
 .icon { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; padding: 3px 6px; border-radius: 6px; }
 .icon:hover:not(:disabled) { background: var(--soft); color: var(--text); }
 .icon:disabled { opacity: 0.3; cursor: default; }
-.button.small { padding: 3px 8px; font-size: 12px; }
 .host-section { display: flex; flex-direction: column; gap: 14px; }
 .host-title { display: flex; align-items: center; gap: 8px; font-size: 18px; margin: 8px 0 0; }
 .project { display: flex; flex-direction: column; gap: 8px; }
 .archived-section { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 720px) {
-  .cards { grid-template-columns: repeat(2, 1fr); }
 }
 /* ---- phone ---- */
 .app { height: var(--app-h); }
 .composer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 @media (pointer: coarse) {
-  input, select, textarea { font-size: 16px; }
   .button, .chip, .segmented button, .picker-button, .icon { min-height: 40px; }
   .picker-button { min-height: 32px; padding: 4px 10px; font-size: 12px; }
 }

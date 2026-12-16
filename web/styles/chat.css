@@ -47,7 +47,7 @@ button.pane-icon { border: 0; background: none; cursor: pointer; font: inherit; 
 /* usage */
 .agent-info { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; padding: 4px 9px 6px; font-size: 12px; max-width: 300px; }
 .agent-info dt { color: var(--muted); }
-.agent-info dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-info dd { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .agent-info .mono { font-family: ui-monospace, monospace; font-size: 11.5px; }
 .agent-menu-list:has(.agent-info) { min-width: 240px; }
 .agent-info dd { white-space: normal; }
@@ -82,7 +82,7 @@ a.edge-tab { height: 22px; }
   a.edge-tab { height: 28px; }
 }
 .toolbar .button, .toolbar select { white-space: nowrap; flex: none; }
-.toolbar .search { min-width: 0; flex: 1 1 120px; }
+.toolbar .search { min-width: 0; }
 /* copy buttons */
 .code-wrap { position: relative; }
 .code-wrap > pre.code { margin: 0; }
@@ -114,7 +114,6 @@ code.copyable.copied { background: color-mix(in srgb, var(--ok) 22%, transparent
 .toolbar { flex-wrap: wrap; }
 .toolbar .search { flex: 1 1 180px; }
 @media (pointer: coarse) {
-  input, select, textarea { font-size: 16px !important; }
 }
 @media (max-width: 899.98px) {
   .app-shell[data-route="agent"] .hk-main__header { display: none; }
@@ -197,12 +196,11 @@ code.copyable.copied { background: color-mix(in srgb, var(--ok) 22%, transparent
 .new-agent-toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13.5px; }
 .new-agent-toggles label.check { display: inline-flex; align-items: center; gap: 6px; }
 /* held (queued) messages */
-.queued { display: flex; flex-direction: column; gap: 8px; padding: 0 20px 8px; }
-.queued-msg { flex-direction: column; align-items: flex-end; gap: 3px; }
+.queued { display: flex; flex-direction: column; padding: 0 20px 8px; }
+.queued-msg { flex-direction: column; align-items: flex-end; }
 /* !important: hkaiservice's user bubble is more specific. */
 .queued-msg .bubble { opacity: 0.55; border: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent) !important; background: color-mix(in srgb, var(--accent) 10%, var(--panel)) !important; color: var(--text) !important; }
 .queued-msg.failed .bubble { opacity: 0.8; border-color: color-mix(in srgb, var(--danger) 60%, transparent) !important; }
-.queued-actions { display: flex; gap: 6px; }
 .queued-tag { color: var(--accent); }
 /* model picker in the agent header */
 .model-picker { display: inline-block; position: relative; }
@@ -215,7 +213,6 @@ code.copyable.copied { background: color-mix(in srgb, var(--ok) 22%, transparent
 .queued-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.4s infinite; }
 .queued-msg { gap: 2px; }
 .queued-row { display: flex; align-items: flex-start; gap: 6px; justify-content: flex-end; max-width: 100%; }
-.queued-row .bubble { max-width: 80%; }
 .queued-index { flex: none; width: 18px; height: 18px; margin-top: 6px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .queued-actions { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
 .link-btn { all: unset; cursor: pointer; font-size: 12px; color: var(--muted); }
