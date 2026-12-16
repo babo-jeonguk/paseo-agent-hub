@@ -12,6 +12,15 @@ export interface HubNote {
 
 export const HUB_NOTES: HubNote[] = [
   {
+    version: "0.13.1",
+    date: "2026-12-16",
+    title: "더 큰 파일",
+    items: [
+      "대화에 붙일 수 있는 파일 크기가 20MB에서 90MB로 늘어남 (HTML, PDF, 압축 파일 등)",
+      "허브 메모리가 모자랄 때는 허브가 멈추는 대신 '지금은 받을 수 없다'고 알려 줌",
+    ],
+  },
+  {
     version: "0.13.0",
     date: "2026-12-16",
     title: "파일을 끌어다 대화에 넣기",

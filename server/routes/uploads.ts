@@ -1,16 +1,17 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Ctx } from "./ctx.js";
+import { roomFor } from "../memory.js";
 import { safeFileName, safeMime } from "../uploads.js";
 
 /**
- * The biggest file that can be dragged into a chat. The hub holds the whole file in memory while it
- * passes it to the host, and a hub often runs in a small container: measured, a 30 MB file took about
- * 60 MB of memory while it passed through. So this is not bigger.
+ * The biggest file that can be dragged into a chat. Under 100 MB, which is what proxies in front of a
+ * hub (Cloudflare's free plan, for one) let through. The hub holds the whole file in memory while it
+ * passes it to the host: measured, a 100 MB file peaks about 170 MB above where the hub was.
  */
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 90 * 1024 * 1024;
 /** Uploads being passed on at once; a browser sends its files one at a time, so this is for several tabs. */
-const MAX_AT_ONCE = 3;
+const MAX_AT_ONCE = 2;
 
 const refuse = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode, code: "upload_refused" });
 
@@ -21,7 +22,9 @@ export async function uploadsRoutes(app: FastifyInstance, { manager, uploads }: 
   // second copy while it arrives), and refused before reading when it is too big.
   app.addContentTypeParser("application/octet-stream", (request, payload, done) => {
     const length = Number(request.headers["content-length"]);
-    if (length > MAX_UPLOAD_BYTES) return done(refuse(413, "파일은 20MB까지 올릴 수 있습니다."), undefined);
+    if (length > MAX_UPLOAD_BYTES) return done(refuse(413, "파일은 90MB까지 올릴 수 있습니다."), undefined);
+    // Better a polite no than a hub that runs out of memory and restarts for everyone.
+    if (Number.isFinite(length) && !roomFor(length)) return done(refuse(503, "지금은 허브 메모리가 모자라 이 큰 파일을 받을 수 없습니다. 잠시 후 다시 해 보세요."), undefined);
     const known = Number.isFinite(length) && length > 0;
     const whole = known ? Buffer.allocUnsafe(length) : null;
     const parts: Buffer[] = [];
@@ -34,7 +37,7 @@ export async function uploadsRoutes(app: FastifyInstance, { manager, uploads }: 
       done(error, body);
     };
     payload.on("data", (chunk: Buffer) => {
-      if (got + chunk.length > (known ? length : MAX_UPLOAD_BYTES)) return end(refuse(413, "파일은 20MB까지 올릴 수 있습니다."));
+      if (got + chunk.length > (known ? length : MAX_UPLOAD_BYTES)) return end(refuse(413, "파일은 90MB까지 올릴 수 있습니다."));
       if (whole) chunk.copy(whole, got);
       else parts.push(chunk);
       got += chunk.length;
