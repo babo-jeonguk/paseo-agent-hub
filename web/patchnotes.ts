@@ -12,6 +12,14 @@ interface HubNote {
 
 export const HUB_NOTES: HubNote[] = [
   {
+    version: "0.16.1",
+    date: "2026-12-17",
+    title: "모델 메뉴가 불러오는 중에서 멈추지 않게",
+    items: [
+      "호스트가 그 도구의 모델 목록을 못 불러온 경우(도구가 시작되지 못할 때), 모델 메뉴가 '불러오는 중…'에 멈춰 있지 않고 이유와 할 일을 보여 줍니다.",
+    ],
+  },
+  {
     version: "0.16.0",
     date: "2026-12-17",
     title: "AI 도구에 mCodex",

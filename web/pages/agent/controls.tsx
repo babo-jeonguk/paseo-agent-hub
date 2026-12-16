@@ -302,7 +302,12 @@ export function ModelPicker({ agent }: { agent: Agent }) {
     const r = ref.current?.getBoundingClientRect();
     setPos(r && !matchMedia("(max-width: 640px)").matches ? { top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 240) } : null);
     catalogOf(agent.hostId)
-      .then((list) => setInfo(list.find((p) => p.provider === agent.provider) ?? null))
+      .then((list) => {
+        const mine = list.find((p) => p.provider === agent.provider);
+        setInfo(mine ?? null);
+        // The host has no model list for it (its program failed to start): say so instead of loading forever.
+        setError(mine ? null : `호스트가 ${agent.provider}의 모델 목록을 못 불러왔습니다. AI 도구에서 업데이트하거나 호스트 화면에서 프로바이더 새로고침을 해 보세요.`);
+      })
       .catch((e) => setError((e as Error).message));
   }, [open, agent.hostId, agent.provider]);
   // Warm the catalog as soon as the header shows, so the menu opens with the list ready.
