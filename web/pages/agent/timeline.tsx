@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { AgentImage } from "../../components/AgentImage";
 import { IMAGE_PATH } from "../../media";
-import { api } from "../../api";
+import { api, type AttachedFile } from "../../api";
+import { fileIcon, sizeText } from "../../attach";
 import { CopyButton } from "../../components/Copy";
 import { SaveToRecord } from "../../components/SaveToRecord";
 import { Modal } from "../../components/Modal";
@@ -37,44 +38,58 @@ export function appendItem(rows: Row[], item: TimelineItem, timestamp: string, k
   return [...rows, { key, item, timestamp }];
 }
 
-/** Batches thumbnail lookups from all visible messages into one request. */
-export const thumbCache = new Map<string, Promise<string[]>>();
+/** What the hub remembers of a message's pictures and files; lookups from all visible messages go in one request. */
+type Attached = { thumbs: string[]; files: AttachedFile[] };
+export const attachedCache = new Map<string, Promise<Attached>>();
 
-export let thumbQueue: Array<{ id: string; resolve: (v: string[]) => void }> = [];
+export let attachedQueue: Array<{ id: string; resolve: (v: Attached) => void }> = [];
 
-export function thumbsFor(id: string): Promise<string[]> {
-  let hit = thumbCache.get(id);
+export function attachedFor(id: string): Promise<Attached> {
+  let hit = attachedCache.get(id);
   if (!hit) {
     hit = new Promise((resolve) => {
-      thumbQueue.push({ id, resolve });
-      if (thumbQueue.length === 1)
+      attachedQueue.push({ id, resolve });
+      if (attachedQueue.length === 1)
         setTimeout(() => {
-          const batch = thumbQueue;
-          thumbQueue = [];
+          const batch = attachedQueue;
+          attachedQueue = [];
           api
             .thumbs(batch.map((b) => b.id))
-            .then((r) => batch.forEach((b) => b.resolve(r.thumbs[b.id] ?? [])))
-            .catch(() => batch.forEach((b) => b.resolve([])));
+            .then((r) => batch.forEach((b) => b.resolve({ thumbs: r.thumbs[b.id] ?? [], files: r.files?.[b.id] ?? [] })))
+            .catch(() => batch.forEach((b) => b.resolve({ thumbs: [], files: [] })));
         }, 30);
     });
-    thumbCache.set(id, hit);
+    attachedCache.set(id, hit);
   }
   return hit;
 }
 
-export function HubThumbs({ messageId }: { messageId: string }) {
+/** The pictures and files that went with a message the hub sent. */
+export function HubAttachments({ messageId }: { messageId: string }) {
   const [list, setList] = useState<string[]>([]);
+  const [files, setFiles] = useState<AttachedFile[]>([]);
   const [zoom, setZoom] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void thumbsFor(messageId).then((v) => live && setList(v));
+    void attachedFor(messageId).then((v) => {
+      if (!live) return;
+      setList(v.thumbs);
+      setFiles(v.files);
+    });
     return () => {
       live = false;
     };
   }, [messageId]);
-  if (!list.length) return null;
+  if (!list.length && !files.length) return null;
   return (
     <div className="msg-images">
+      {files.map((f, i) => (
+        <span key={`f${i}`} className="msg-file" title={f.fileName}>
+          <span aria-hidden="true">{fileIcon(f.fileName)}</span>
+          <span className="msg-file-name">{f.fileName}</span>
+          <span className="muted small">{sizeText(f.size)}</span>
+        </span>
+      ))}
       {list.map((src, i) => (
         <button key={i} type="button" className="msg-image" onClick={() => setZoom(src)}>
           <img src={src} alt="첨부 이미지" />
@@ -127,7 +142,7 @@ export function TimelineRow({ item }: { item: TimelineItem }) {
         );
       return (
         <div className="msg user">
-          {item.images?.length ? <MessageImages images={item.images} /> : item.messageId ? <HubThumbs messageId={item.messageId} /> : null}
+          {item.images?.length ? <MessageImages images={item.images} /> : item.messageId ? <HubAttachments messageId={item.messageId} /> : null}
           {item.text ? (
             <div className="bubble">
               <Linkify text={item.text} />

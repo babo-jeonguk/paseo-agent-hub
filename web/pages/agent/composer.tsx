@@ -6,6 +6,8 @@ import type { SendBehavior } from "../../api";
 import { SnippetPicker } from "../../automation";
 import { useDictation } from "../../speech";
 import { originalOf, prepareImage, type Prepared } from "../../images";
+import { MAX_PICTURES, isPicture, skippedText, type Dropped } from "../../attach";
+import { DropOverlay, FileChips, useFileDrop, useFileUploads } from "./attach";
 
 export const SEND_MODES: Array<{ id: SendBehavior; label: string; detail: string }> = [
   { id: "queue", label: "끝나면 보내기", detail: "지금 작업이 끝난 뒤 이어서 전달" },
@@ -92,18 +94,35 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
     return () => clearTimeout(t);
   }, [busy]);
   const [error, setError] = useState<string | null>(null);
-  const addFiles = (files: Iterable<File>) => {
+  const uploads = useFileUploads(hostId, agentId);
+  // Dragged, pasted or picked: pictures are sent as pictures, any other file is uploaded to the host.
+  const addFiles = (files: Iterable<File>, folders: string[] = []) => {
+    const other: File[] = [];
     for (const file of files) {
-      if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) continue;
+      if (!isPicture(file)) {
+        other.push(file);
+        continue;
+      }
       if (file.size > 40 * 1024 * 1024) {
         setError("이미지는 40MB까지");
         continue;
       }
       void prepareImage(file)
-        .then((img) => setImages((list) => (list.length >= 6 ? list : [...list, img])))
+        .then((img) => setImages((list) => (list.length >= MAX_PICTURES ? list : [...list, img])))
         .catch((e) => setError((e as Error).message));
     }
+    const skipped = other.length ? uploads.add(other) : { tooBig: [], extra: 0 };
+    const why = skippedText({ folders, ...skipped });
+    if (why) setError(why);
   };
+  const onDropped = (d: Dropped) => {
+    setError(null);
+    addFiles(d.files, d.folders);
+    box.current?.focus({ preventScroll: true });
+  };
+  // The whole chat takes a drop, not only this box.
+  const [page, setPage] = useState<HTMLElement | null>(null);
+  const dragging = useFileDrop(page, onDropped);
   const draftKey = useMemo(() => `agent-hub:draft:${hostId}:${agentId}`, [hostId, agentId]);
   // 말하기: recognised words go into the box (what is still being recognised shows after it).
   const voice = prefs.voice ?? { lang: "ko-KR", rate: 1.05, autoRead: false };
@@ -127,7 +146,9 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
   const send = async () => {
     if (dictation.listening) dictation.stop();
     const value = text.trim();
-    if (!value && !images.length) return;
+    if (!value && !images.length && !uploads.ids.length) return;
+    if (uploads.busy) return setError("파일을 올리는 중입니다. 끝나면 보낼 수 있습니다.");
+    if (uploads.failed) return setError("올리지 못한 파일이 있습니다. 빼거나 다시 시도해 주세요.");
     setBusy(true);
     setError(null);
     try {
@@ -141,9 +162,11 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
         images.map((i) => i.thumb).filter(Boolean),
         running || (agentQueued ?? 0) > 0 ? behavior : undefined,
         prefs.queueOneByOne,
+        uploads.ids,
       );
       setText("");
       setImages([]);
+      uploads.clear(false);
       setOriginal(false);
       sessionStorage.removeItem(draftKey);
     } catch (e) {
@@ -154,19 +177,10 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
   };
 
   return (
-    <div
-      className="composer"
-      onDragOver={(e) => {
-        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return;
-        e.preventDefault();
-        addFiles(e.dataTransfer.files);
-      }}
-    >
+    <div className={`composer ${dragging ? "drop-target" : ""}`} ref={(el) => setPage(el?.closest<HTMLElement>(".agent-page") ?? null)}>
+      {dragging && page ? <DropOverlay page={page} count={dragging.count} /> : null}
       {running ? <SendModeLine value={behavior} onChange={setBehavior} canSteer={canSteer} /> : null}
-      {images.length ? (
+      {images.length || uploads.items.length ? (
         <div className="composer-images">
           {images.map((img, i) => (
             <span key={i} className="composer-thumb">
@@ -176,6 +190,7 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
               </button>
             </span>
           ))}
+          <FileChips uploads={uploads} />
           {images.some((i) => i.shrunk) ? (
             <button
               type="button"
@@ -244,12 +259,11 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
             sessionStorage.setItem(draftKey, next);
           }}
         />
-        <label className="pane-icon composer-attach" title="이미지" aria-label="이미지">
-          <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden onChange={(e) => (addFiles(e.target.files ?? []), (e.target.value = ""))} />
+        {/* No `accept`: on iPhone this offers 사진 보관함, 사진 찍기 and 파일 선택 together. */}
+        <label className="pane-icon composer-attach" title="사진·파일 첨부 (끌어다 놓아도 됩니다)" aria-label="사진·파일 첨부">
+          <input type="file" multiple hidden onChange={(e) => (addFiles(e.target.files ?? []), (e.target.value = ""))} />
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="2.5" />
-            <circle cx="9" cy="10" r="1.8" />
-            <path d="m4 18 5-5 4 4 3-3 4 4" />
+            <path d="m20 11-8.6 8.6a5 5 0 0 1-7.1-7.1l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4L15 7" />
           </svg>
         </label>
         {running ? (
@@ -274,8 +288,8 @@ export function Composer({ hostId, agentId, running, agentQueued, canSteer = tru
             {stopping ? "멈추는 중…" : "중지"}
           </button>
         ) : null}
-        <button className="button primary" disabled={busy || (!text.trim() && !images.length)} onClick={() => void send()}>
-          {busy ? "보내는 중…" : "보내기"}
+        <button className="button primary" disabled={busy || uploads.busy || uploads.failed || (!text.trim() && !images.length && !uploads.ids.length)} onClick={() => void send()}>
+          {busy ? "보내는 중…" : uploads.busy ? "올리는 중…" : "보내기"}
         </button>
       </div>
     </div>

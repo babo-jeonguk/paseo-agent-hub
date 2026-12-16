@@ -100,6 +100,18 @@ if (wk) {
         await g.evaluate(() => localStorage.removeItem("agent-hub:folded-boxes"));
         await gc.close();
       });
+      if (agents.length && scale === 1) await check(`${name}: the 📎 button takes any file (no filter), and the file shows on the message box`, async () => {
+        const fc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const f = await fc.newPage();
+        await f.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await f.waitForSelector(".composer textarea");
+        const input = f.locator(".composer-attach input[type=file]");
+        assert((await input.getAttribute("accept")) === null, "no accept: iPhone offers 사진 보관함, 사진 찍기 and 파일 선택");
+        await input.setInputFiles({ name: "보고서 최종.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+        await f.waitForSelector(".composer-file.done", { timeout: 20_000 });
+        const fit = await f.evaluate(() => { const c = document.querySelector(".composer-file").getBoundingClientRect(); const box = document.querySelector(".composer").getBoundingClientRect(); return { inside: c.left >= box.left - 1 && c.right <= box.right + 1, h: Math.round(c.height), scroll: document.documentElement.scrollWidth > innerWidth + 1 }; });
+        assert(fit.inside && fit.h >= 30 && !fit.scroll, JSON.stringify(fit));
+        await fc.close();
+      });
       if (agents.length && scale === 1) await check(`${name}: the message box is on screen and above an open keyboard`, async () => {
         await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".composer textarea"); await v.waitForTimeout(500);
         const vh = await v.evaluate(() => innerHeight);

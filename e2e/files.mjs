@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { B, agents, assert, browser, check, storageState, work } from "./lib.mjs";
+import { B, agents, assert, browser, check, storageState, token, work } from "./lib.mjs";
 
 /** Pictures and files: images in replies, the files panel, photos made smaller before sending. Runs once per window size (desktop, desktop dark, phone) on the shared page `p`. */
 export default async function ({ p, w, h, label, dark }) {
@@ -88,6 +88,65 @@ export default async function ({ p, w, h, label, dark }) {
     });
   }
   if (agents.length) {
+    if (w > 900 && !dark) await check(`${label}: files dragged onto the chat: a cover shows, they upload to the host, go with the message by id, and a refused one can be tried again`, async () => {
+      const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
+      let sent = null;
+      await v.route("**/agents/*/send", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { ok: true, queued: false } }); });
+      await v.goto(B + "/"); await v.waitForSelector(".app-shell");
+      await v.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`); await v.waitForSelector(".composer textarea");
+      // Files from outside the page, as a real drag carries them.
+      const drag = (sel, names, types) => v.evaluate(({ sel, names, types }) => {
+        const dt = new DataTransfer();
+        names.forEach((n, i) => dt.items.add(new File([n.startsWith("pic") ? Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)) : `${n}: 내용`], n, { type: n.startsWith("pic") ? "image/png" : n.endsWith(".csv") ? "text/csv" : "text/plain" })));
+        const t = document.querySelector(sel);
+        return types.map((type) => t.dispatchEvent(new DragEvent(type, { dataTransfer: dt, bubbles: true, cancelable: true })));
+      }, { sel, names, types });
+      // Over the conversation, not only the message box: the cover shows, and goes when the drag leaves.
+      await drag(".timeline", ["a.txt"], ["dragenter", "dragover"]);
+      await v.waitForSelector(".drop-overlay");
+      await drag(".timeline", ["a.txt"], ["dragleave"]);
+      assert((await v.locator(".drop-overlay").count()) === 0, "the cover goes when the drag leaves");
+      // A drop: the picture is a picture, the other two are files uploaded to the host.
+      await drag(".timeline", ["명단 테스트.csv", "notes.md", "pic.png"], ["dragenter", "drop"]);
+      await v.waitForFunction(() => document.querySelectorAll(".composer-file.done").length === 2, null, { timeout: 20_000 });
+      assert((await v.locator(".drop-overlay").count()) === 0 && (await v.locator(".composer-thumb").count()) === 1, "the picture went the picture way");
+      assert((await v.locator(".composer-file-name").allInnerTexts()).join("|") === "명단 테스트.csv|notes.md", "chips in drop order");
+      await v.locator(".composer textarea").fill("파일 확인");
+      await v.getByRole("button", { name: "보내기", exact: true }).click();
+      for (let i = 0; i < 40 && !sent; i++) await v.waitForTimeout(100);
+      assert(sent?.files?.length === 2 && sent.files.every((id) => /^upload_/.test(id)) && sent.images?.length === 1, `sent: ${JSON.stringify(sent)?.slice(0, 200)}`);
+      assert(!sent.files.some((f) => typeof f !== "string"), "only ids go to the hub, never a path");
+      await v.waitForFunction(() => document.querySelectorAll(".composer-file").length === 0, null, { timeout: 5000 }).catch(() => { throw new Error("chips are cleared after sending"); });
+      // The host refuses one: the chip says so, sending waits, and trying again works.
+      let refuse = true;
+      await v.route("**/agents/*/upload*", (r) => (refuse ? r.fulfill({ status: 502, json: { error: "호스트가 파일을 받지 못했습니다.", code: "upload_failed" } }) : r.fallback()));
+      await drag(".composer textarea", ["x.log"], ["dragenter", "drop"]);
+      await v.waitForSelector(".composer-file.error");
+      assert(await v.getByRole("button", { name: "보내기", exact: true }).isDisabled(), "no sending with a file that failed");
+      assert(/받지 못했습니다/.test(await v.locator(".composer-file-error").innerText()), "the reason is shown");
+      refuse = false;
+      await v.locator(".composer-file-retry").click();
+      await v.waitForSelector(".composer-file.done");
+      assert(!(await v.getByRole("button", { name: "보내기", exact: true }).isDisabled()), "sendable after the retry");
+      // Eleven at once: ten go in, and it says so.
+      await drag(".composer textarea", Array.from({ length: 11 }, (_, i) => `f${i}.txt`), ["dragenter", "drop"]);
+      await v.waitForSelector(".composer .error");
+      assert((await v.locator(".composer-file").count()) === 10 && /10개까지/.test(await v.locator(".composer .error").first().innerText()), "ten files at most");
+      // Away from a chat a dropped file must not make the browser leave the app.
+      const url = v.url();
+      const outside = await drag(".hk-sidebar", ["x.txt"], ["dragover", "drop"]);
+      assert(outside.every((notCancelled) => notCancelled === false), "a drop away from the chat is cancelled, not followed");
+      assert(v.url() === url, "still on the chat");
+      // The hub's side: no empty files, no unknown agents, no file ids that were not uploaded for this agent.
+      const post = (path, init) => fetch(B + path, { method: "POST", ...init, headers: { authorization: `Bearer ${token}`, ...(init.headers ?? {}) } });
+      const base = `/api/hosts/${agents[0].hostId}/agents/${agents[0].agentId}`;
+      const bin = { "content-type": "application/octet-stream" };
+      assert((await post(`${base}/upload?name=a.txt`, { headers: bin, body: Buffer.alloc(0) })).status === 400, "empty file refused");
+      assert((await post(`/api/hosts/${agents[0].hostId}/agents/nope/upload?name=a.txt`, { headers: bin, body: Buffer.from("x") })).status === 404, "unknown agent refused");
+      const gone = await post(`${base}/send`, { headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "x", files: ["upload_not-mine"] }) });
+      assert(gone.status === 400 && (await gone.json()).code === "upload_gone", "an id that was not uploaded here is refused");
+      await v.close();
+    });
     if (w > 900 && !dark) await check(`${label}: a large photo is made smaller before it is sent, a small one is not`, async () => {
       const v = await browser.newPage({ storageState, viewport: { width: w, height: h } });
       const make = (W, H, q) => v.evaluate(async ([W, H, q]) => {

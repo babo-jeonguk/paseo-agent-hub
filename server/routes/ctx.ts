@@ -10,6 +10,7 @@ import type { Storage } from "../storage.js";
 import type { TimelineCache } from "../timelineCache.js";
 import type { Automation } from "../automation.js";
 import type { ThumbStore } from "../thumbs.js";
+import type { UploadRegistry } from "../uploads.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Any = Record<string, any>;
@@ -19,6 +20,8 @@ export interface Ctx {
   manager: HostManager;
   boards: BoardStore;
   thumbs: ThumbStore;
+  /** Files dragged into chats, by id (see uploads.ts). */
+  uploads: UploadRegistry;
   storage: Storage;
   localUsage: LocalUsage;
   autoApprover: AutoApprover;

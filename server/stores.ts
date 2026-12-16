@@ -26,9 +26,21 @@ export class TurnStore {
   }
 }
 
-/** Attached images of a held message, handed to Paseo with it (same shape as a send). */
-export type HeldImages = { images: Array<{ data: string; mimeType: string }>; messageId: string };
+/** A file the user attached (uploaded to the agent's host): Paseo's `uploaded_file` attachment. */
+export type UploadedFile = { type: "uploaded_file"; id: string; fileName: string; mimeType: string; size: number; path: string };
+/** Pictures and files of a held message, handed to Paseo with it (same shape as a send). */
+export type HeldImages = { images?: Array<{ data: string; mimeType: string }>; files?: UploadedFile[]; messageId: string };
 type HeldItem = { id: string; text: string; at: string } & Partial<HeldImages>;
+
+/** The Paseo send options for pictures and files (used for sending now and for sending a held message). */
+export function attachmentOptions(attached: Partial<HeldImages> | undefined): { images?: HeldImages["images"]; attachments?: UploadedFile[]; messageId?: string } {
+  if (!attached || (!attached.images?.length && !attached.files?.length)) return {};
+  return {
+    messageId: attached.messageId,
+    ...(attached.images?.length ? { images: attached.images } : {}),
+    ...(attached.files?.length ? { attachments: attached.files } : {}),
+  };
+}
 
 export class HeldStore {
   private items: Record<string, HeldItem[]> = {};
@@ -42,7 +54,7 @@ export class HeldStore {
   }
   add(hostId: string, agentId: string, text: string, attached?: HeldImages): void {
     const k = this.key(hostId, agentId);
-    (this.items[k] ??= []).push({ id: `h_${Math.random().toString(36).slice(2, 10)}`, text, at: new Date().toISOString(), ...(attached?.images.length ? attached : {}) });
+    (this.items[k] ??= []).push({ id: `h_${Math.random().toString(36).slice(2, 10)}`, text, at: new Date().toISOString(), ...(attached?.images?.length || attached?.files?.length ? attached : {}) });
     this.save(this.items);
   }
   remove(hostId: string, agentId: string, id: string): boolean {

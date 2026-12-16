@@ -3,7 +3,7 @@ import { createHostClient } from "@getpaseo/client/node";
 import { authFailureOf, connectionFailureMessage, type AuthFailure } from "./probe.js";
 import { describeConnection, type SavedHost } from "./store.js";
 import { needsLogin, plain, quotaOf, toAgentView, toWorkspaceView, type AgentView, type HostHealth, type HostStatus, type HostView, type WorkspaceView } from "./views.js";
-import { HeldStore, TurnStore, type HeldImages } from "./stores.js";
+import { HeldStore, TurnStore, attachmentOptions, type HeldImages, type UploadedFile } from "./stores.js";
 import * as ops from "./hostOps.js";
 import type { HostRef, RawClient } from "./paseoShapes.js";
 
@@ -318,7 +318,7 @@ export class HostConnection {
   /** Paseo's own queue first (it goes in next), then what the hub is holding back. */
   private queuedOf(agentId: string): AgentView["queued"] {
     // Images stay on the hub; browsers only need to know how many there are.
-    const hub = this.held.list(this.saved.id, agentId).map(({ images, messageId: _id, ...q }) => ({ ...q, hub: true, ...(images?.length ? { images: images.length } : {}) }));
+    const hub = this.held.list(this.saved.id, agentId).map(({ images, files, messageId: _id, ...q }) => ({ ...q, hub: true, ...(images?.length ? { images: images.length } : {}), ...(files?.length ? { files: files.length } : {}) }));
     return [...(this.queued.get(agentId) ?? []), ...hub];
   }
 
@@ -343,7 +343,7 @@ export class HostConnection {
     this.client
       .sendAgentMessage(view.id, next.text, {
         activeTurnBehavior: "queue",
-        ...(next.images?.length ? { images: next.images, messageId: next.messageId } : {}),
+        ...attachmentOptions(next),
       })
       .then(() => {
         this.held.remove(this.saved.id, view.id, next.id);
@@ -385,7 +385,7 @@ export class HostConnection {
     if (mine) {
       await this.client.sendAgentMessage(agentId, mine.text, {
         activeTurnBehavior: behavior,
-        ...(mine.images?.length ? { images: mine.images, messageId: mine.messageId } : {}),
+        ...attachmentOptions(mine),
       });
       this.held.remove(this.saved.id, agentId, id);
       this.refreshQueued(agentId);
@@ -529,6 +529,25 @@ export class HostConnection {
   async readMedia(agentId: string, path: string): Promise<{ bytes: Uint8Array; mime: string }> {
     if (!this.api) throw ops.notConnected();
     return ops.readMedia(this.ref(), this.api, agentId, path);
+  }
+
+  /**
+   * Stores a file the user dragged into a chat on this host (Paseo's file upload). Resolves to the
+   * `uploaded_file` attachment to send with the message. A host too old for uploads never answers,
+   * so this gives up after a while with a message that says why.
+   */
+  async uploadFile(bytes: Uint8Array, fileName: string, mimeType: string): Promise<UploadedFile> {
+    if (!this.client) throw ops.notConnected();
+    const limit = 60_000 + Math.ceil(bytes.byteLength / 1_000_000) * 4_000;
+    let timer: NodeJS.Timeout | undefined;
+    const answer = (await Promise.race([
+      this.client.uploadFile({ fileName, mimeType, bytes }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(new Error("호스트가 파일을 받지 못했습니다. 이 호스트의 Paseo가 파일 올리기를 지원하는지(호스트 → 업데이트) 확인해 보세요."), { statusCode: 504, code: "upload_timeout" })), limit);
+      }),
+    ]).finally(() => clearTimeout(timer))) as { file: UploadedFile | null; error: string | null };
+    if (!answer.file) throw Object.assign(new Error(answer.error || "호스트가 파일을 받지 못했습니다."), { statusCode: 502, code: "upload_failed" });
+    return answer.file;
   }
 
   /** An image the user attached to a message (only paths in this agent's own timeline). */

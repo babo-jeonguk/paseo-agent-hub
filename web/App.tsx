@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { installDropGuard } from "./dropguard";
 import { useKeyboardViewport } from "./viewport";
 import { ACCENTS, type Accent } from "./accents";
 import { LATEST_NOTE } from "./patchnotes";
@@ -40,6 +41,7 @@ type AuthState = "checking" | "in" | "out";
 export function App() {
   useAutoReload();
   useEffect(() => installDragScroll(), []);
+  useEffect(() => installDropGuard(), []);
   const [auth, setAuth] = useState<AuthState>("checking");
 
   useEffect(() => {

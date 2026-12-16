@@ -71,7 +71,7 @@ export interface Agent {
   backgroundRunning?: number;
   lastTurn?: { startedAt: string; endedAt: string } | null;
   toggles?: Array<{ key: string; label: string; description: string | null; on: boolean }>;
-  queued?: Array<{ id: string; text: string; at: string; held?: boolean; hub?: boolean; images?: number }>;
+  queued?: Array<{ id: string; text: string; at: string; held?: boolean; hub?: boolean; images?: number; files?: number }>;
   preview: { role: "user" | "assistant"; text: string; at: string | null } | null;
   /** The last reply says the usage limit ran out. */
   quota?: { message: string; resetsAt: string | null } | null;

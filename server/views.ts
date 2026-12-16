@@ -123,7 +123,7 @@ export interface AgentView {
   lastError: string | null;
   toggles: Array<{ key: string; label: string; description: string | null; on: boolean }>;
   /** Messages sent while the agent was busy that Paseo is holding until the turn ends (hub-tracked). */
-  queued: Array<{ id: string; text: string; at: string; held?: boolean; hub?: boolean; images?: number }>;
+  queued: Array<{ id: string; text: string; at: string; held?: boolean; hub?: boolean; images?: number; files?: number }>;
   /** Last chat message, for list cards. Filled in by the hub after the timeline is read. */
   preview: { role: "user" | "assistant"; text: string; at: string | null } | null;
   /** The last reply says the account's usage limit ran out (a turn that ends at once with "quota reached"). */

@@ -11,6 +11,9 @@ export class ApiError extends Error {
   }
 }
 
+/** A file attached to a message: what the conversation shows for it. */
+export type AttachedFile = { fileName: string; size: number; mimeType: string };
+
 export type DirectConnection = { host: string; port: number; useTls: boolean; password?: string };
 
 import { GateError, gateRequired, isGateResponse, probeGate } from "./gate";
@@ -163,17 +166,20 @@ export const api = {
     thumbs?: string[],
     behavior?: SendBehavior,
     oneByOne?: boolean,
+    /** Ids of files uploaded with `uploadFile` for this agent. */
+    files?: string[],
   ) =>
     request<void>("POST", `${agentPath(hostId, agentId)}/send`, {
       text,
       ...(images?.length ? { images, thumbs } : {}),
+      ...(files?.length ? { files } : {}),
       ...(behavior ? { behavior } : {}),
       ...(behavior === "queue" && oneByOne ? { oneByOne: true } : {}),
     }),
   reload: (hostId: string, agentId: string) => request<{ ok: boolean }>("POST", `${agentPath(hostId, agentId)}/reload`, {}),
   retry: (hostId: string, agentId: string) => request<{ text: string }>("POST", `${agentPath(hostId, agentId)}/retry`, {}),
   toolCall: (hostId: string, agentId: string, callId: string) => request<unknown>("GET", `${agentPath(hostId, agentId)}/tool/${encodeURIComponent(callId)}`),
-  thumbs: (ids: string[]) => request<{ thumbs: Record<string, string[]> }>("POST", "/api/thumbs", { ids }),
+  thumbs: (ids: string[]) => request<{ thumbs: Record<string, string[]>; files: Record<string, AttachedFile[]> }>("POST", "/api/thumbs", { ids }),
   providerModes: (hostId: string, provider: string, cwd?: string) =>
     request<{ modes: Array<{ id: string; label?: string; name?: string }> }>(
       "GET",
@@ -335,4 +341,36 @@ export interface FileEntry {
   kind: "file" | "directory" | "symlink" | string;
   size?: number;
   modifiedAt?: string;
+}
+
+export type UploadedInfo = { id: string; fileName: string; mimeType: string; size: number };
+
+/**
+ * Uploads a file to the agent's host through the hub, reporting how much the hub has received.
+ * XMLHttpRequest, because fetch cannot report upload progress.
+ */
+export function uploadFile(hostId: string, agentId: string, file: File, onProgress: (sent: number) => void): { done: Promise<UploadedInfo>; abort: () => void } {
+  const xhr = new XMLHttpRequest();
+  const done = new Promise<UploadedInfo>((resolve, reject) => {
+    xhr.open("POST", `${agentPath(hostId, agentId)}/upload?name=${encodeURIComponent(file.name)}&type=${encodeURIComponent(file.type || "application/octet-stream")}`);
+    xhr.setRequestHeader("content-type", "application/octet-stream");
+    xhr.responseType = "text";
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded);
+    xhr.onerror = () => reject(new Error("서버에 연결하지 못했습니다."));
+    xhr.onabort = () => reject(Object.assign(new Error("취소했습니다."), { aborted: true }));
+    xhr.ontimeout = () => reject(new Error("시간이 너무 오래 걸립니다."));
+    xhr.onload = () => {
+      let parsed: { error?: string; code?: string } & Partial<UploadedInfo> = {};
+      try {
+        parsed = JSON.parse(xhr.responseText);
+      } catch {
+        /* not JSON: a proxy page, or nothing */
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && parsed.id) return resolve(parsed as UploadedInfo);
+      if (xhr.status === 401 && parsed.code === "unauthorized") window.dispatchEvent(new Event("agent-hub:logged-out"));
+      reject(new ApiError(parsed.error ?? (xhr.status === 413 ? "파일은 30MB까지 올릴 수 있습니다." : `올리지 못했습니다 (${xhr.status})`), xhr.status, parsed.code ?? null, null));
+    };
+    xhr.send(file);
+  });
+  return { done, abort: () => xhr.abort() };
 }

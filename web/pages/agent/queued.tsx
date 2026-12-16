@@ -20,7 +20,7 @@ export function QueuedMessages({ agent }: { agent: Agent }) {
   );
 }
 
-export function QueuedItem({ agent, item, index, running }: { agent: Agent; item: { id: string; text: string; images?: number }; index: number; running: boolean }) {
+export function QueuedItem({ agent, item, index, running }: { agent: Agent; item: { id: string; text: string; images?: number; files?: number }; index: number; running: boolean }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(item.text);
   const [busy, setBusy] = useState(false);
@@ -75,6 +75,7 @@ export function QueuedItem({ agent, item, index, running }: { agent: Agent; item
         <span className="queued-index small">{index + 1}</span>
         <div className="bubble">
           {item.images ? <span className="queued-images">🖼 사진 {item.images}장</span> : null}
+          {item.files ? <span className="queued-images">📎 파일 {item.files}개</span> : null}
           {item.text}
         </div>
       </div>

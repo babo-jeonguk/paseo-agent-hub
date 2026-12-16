@@ -293,3 +293,25 @@ code.copyable.copied { background: color-mix(in srgb, var(--ok) 22%, transparent
 @media (max-width: 700px) {
   [data-box] { scroll-margin-top: 8px; }
 }
+
+/* Files on a message: while writing it (composer-file) and in the conversation (msg-file) */
+.composer-file { position: relative; display: inline-flex; align-items: center; gap: 6px; max-inline-size: 100%; min-block-size: 32px; padding: 0 4px 0 9px; border-radius: 9px; font-size: 12.5px; background: var(--soft); box-shadow: 0 0 0 1px var(--border); overflow: hidden; }
+.composer-file.uploading::before { content: ""; position: absolute; inset: 0 auto 0 0; inline-size: var(--p); background: color-mix(in srgb, var(--accent) 16%, transparent); transition: inline-size 0.15s; }
+.composer-file.waiting { opacity: 0.7; }
+.composer-file.error { box-shadow: 0 0 0 1px var(--danger); }
+.composer-file > * { position: relative; }
+.composer-file-name { min-inline-size: 0; max-inline-size: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.composer-file-x, .composer-file-retry { all: unset; box-sizing: border-box; cursor: pointer; display: inline-grid; place-items: center; min-inline-size: 24px; block-size: 24px; border-radius: 7px; color: var(--muted); }
+.composer-file-retry { padding: 0 8px; color: var(--accent); font-weight: 600; }
+.composer-file-x:hover, .composer-file-retry:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.composer-file-error { flex-basis: 100%; }
+.msg-file { display: inline-flex; align-items: center; gap: 6px; max-inline-size: min(100%, 320px); padding: 6px 10px; border-radius: 10px; font-size: 13px; background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
+.msg-file-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+
+/* Files dragged over a chat: a cover on the whole chat; the message box lights up too */
+.agent-page { position: relative; }
+.drop-overlay { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; pointer-events: none; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(2px); }
+.drop-overlay-box { display: grid; gap: 6px; max-inline-size: 420px; padding: 22px 26px; border-radius: 16px; text-align: center; border: 2px dashed var(--accent); background: var(--panel); box-shadow: var(--lift); }
+.drop-overlay-box strong { font-size: 15px; }
+.drop-overlay-box span { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.composer.drop-target textarea { box-shadow: 0 0 0 2px var(--accent); }

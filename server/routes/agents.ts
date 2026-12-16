@@ -4,9 +4,10 @@ import { z } from "zod";
 import { toAgentView } from "../views.js";
 import { fullToolCall, slimEntries } from "../timeline.js";
 import { randomUUID } from "node:crypto";
+import { attachmentOptions } from "../stores.js";
 
 /** Routes: directory; agents. */
-export async function agentsRoutes(app: FastifyInstance, { manager, thumbs, timelineCache }: Ctx): Promise<void> {
+export async function agentsRoutes(app: FastifyInstance, { manager, thumbs, uploads, timelineCache }: Ctx): Promise<void> {
   app.get("/api/state", async () => ({ hosts: manager.hosts(), agents: manager.agents(), workspaces: manager.workspaces() }));
 
   app.get("/api/hosts/:hostId/archived", async (request) => {
@@ -162,7 +163,7 @@ export async function agentsRoutes(app: FastifyInstance, { manager, thumbs, time
   });
   app.post("/api/hosts/:hostId/agents/:agentId/send", { bodyLimit: 48 * 1024 * 1024 }, async (request) => {
     const { hostId, agentId } = request.params as Record<string, string>;
-    const { text, images, thumbs: previews, behavior, oneByOne } = z
+    const { text, images, files: fileIds, thumbs: previews, behavior, oneByOne } = z
       .object({
         text: z.string().max(200_000),
         // With "queue": hold it in the hub and hand it over after the agent finishes the turn before.
@@ -170,26 +171,30 @@ export async function agentsRoutes(app: FastifyInstance, { manager, thumbs, time
         // What happens when the agent is busy: wait for the turn, join it, or stop it and start over.
         behavior: z.enum(["queue", "steer", "interrupt"]).optional(),
         images: z.array(imageSchema).max(6).optional(),
+        // Files dragged into the chat: the ids from the upload route (see uploads.ts).
+        files: z.array(z.string().min(1).max(100)).max(10).optional(),
         thumbs: z.array(z.string().max(120_000).regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/)).max(6).optional(),
       })
-      .refine((b) => b.text.trim() || b.images?.length, "empty message")
+      .refine((b) => b.text.trim() || b.images?.length || b.files?.length, "empty message")
       .parse(request.body);
+    const files = fileIds?.length ? uploads.resolve(hostId, agentId, fileIds) : undefined;
     const view = manager.agents().find((a) => a.hostId === hostId && a.id === agentId);
     const busy = view && (view.status === "running" || view.status === "initializing" || (view.queued?.length ?? 0) > 0);
-    const messageId = images?.length ? randomUUID() : undefined;
+    const messageId = images?.length || files?.length ? randomUUID() : undefined;
     const savePreviews = async () => {
       // The message is already sent (or held); a failed preview save must not report it as failed.
-      if (messageId && previews?.length)
-        await thumbs.put(messageId, previews).catch((error) => request.log.warn({ error: (error as Error).message.split("\n")[0] }, "thumbnail not saved"));
+      const failed = (what: string) => (error: Error) => request.log.warn({ error: error.message.split("\n")[0] }, `${what} not saved`);
+      if (messageId && previews?.length) await thumbs.put(messageId, previews).catch(failed("thumbnail"));
+      if (messageId && files?.length) await thumbs.putFiles(messageId, files.map((f) => ({ fileName: f.fileName, size: f.size, mimeType: f.mimeType }))).catch(failed("file names"));
     };
     // One at a time: held in order with the text-only ones, images and all.
     if (behavior === "queue" && oneByOne && busy) {
-      manager.connection(hostId).hold(agentId, text, images?.length && messageId ? { images, messageId } : undefined);
+      manager.connection(hostId).hold(agentId, text, messageId ? { images, files, messageId } : undefined);
       await savePreviews();
       return { ok: true, messageId: messageId ?? null, queued: true };
     }
     const options: Any = {};
-    if (images?.length) Object.assign(options, { images, messageId });
+    Object.assign(options, attachmentOptions(messageId ? { images, files, messageId } : undefined));
     if (behavior) options.activeTurnBehavior = behavior;
     const result = await manager.connection(hostId).send(agentId, text, options);
     await savePreviews();
@@ -198,7 +203,7 @@ export async function agentsRoutes(app: FastifyInstance, { manager, thumbs, time
 
   app.post("/api/thumbs", async (request) => {
     const { ids } = z.object({ ids: z.array(z.string().max(100)).max(200) }).parse(request.body);
-    return { thumbs: await thumbs.get(ids) };
+    return { thumbs: await thumbs.get(ids), files: await thumbs.getFiles(ids) };
   });
 
   /** Pictures and videos in replies. Answers byte ranges: Safari plays a video only that way. */
