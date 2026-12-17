@@ -87,7 +87,9 @@ function LiveTerminal({ hostId, terminalId, onGone }: { hostId: string; terminal
   const box = useRef<HTMLDivElement>(null);
   const socket = useRef<WebSocket | null>(null);
   const term = useRef<XTerm | null>(null);
-  const [state, setState] = useState<"connecting" | "live" | "ended">("connecting");
+  // "ended": the terminal itself is gone. A dropped connection (the phone left the app, the network
+  // changed) is "reconnecting": it comes back by itself, and the host redraws the screen.
+  const [state, setState] = useState<"connecting" | "live" | "reconnecting" | "ended">("connecting");
   const [note, setNote] = useState<string | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const flash = (text: string) => {
@@ -178,31 +180,79 @@ function LiveTerminal({ hostId, terminalId, onGone }: { hostId: string; terminal
       /* not laid out yet */
     }
     const base = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
-    const ws = new WebSocket(
-      `${base}/api/hosts/${encodeURIComponent(hostId)}/terminals/${encodeURIComponent(terminalId)}/stream?rows=${xterm.rows}&cols=${xterm.cols}`,
-    );
-    ws.binaryType = "arraybuffer";
-    socket.current = ws;
-    ws.onopen = () => setState("live");
-    ws.onmessage = (e) => {
-      if (typeof e.data === "string") {
-        try {
-          const m = JSON.parse(e.data);
-          if (m.t === "end") {
-            setState("ended");
-            onGone();
+    let gone = false; // the terminal ended, or this view closed: no more connecting
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    let hiddenAt = 0;
+    const connect = () => {
+      clearTimeout(retry);
+      if (gone) return;
+      const old = socket.current;
+      if (old) {
+        old.onclose = null;
+        old.close();
+      }
+      const ws = new WebSocket(
+        `${base}/api/hosts/${encodeURIComponent(hostId)}/terminals/${encodeURIComponent(terminalId)}/stream?rows=${xterm.rows}&cols=${xterm.cols}`,
+      );
+      ws.binaryType = "arraybuffer";
+      socket.current = ws;
+      let fresh = true;
+      ws.onopen = () => {
+        tries = 0;
+        setState("live");
+      };
+      ws.onmessage = (e) => {
+        if (typeof e.data === "string") {
+          try {
+            const m = JSON.parse(e.data);
+            // The program in it exited: the terminal is over. Anything else (the host dropped for a
+            // moment) is a connection to try again.
+            if (m.t === "end" && m.reason === "exited") {
+              gone = true;
+              setState("ended");
+              onGone();
+            } else if (m.t === "end") onGone();
+          } catch {
+            /* ignore */
           }
-        } catch {
-          /* ignore */
+          return;
         }
+        // The host starts every connection with the whole screen: start from a clean one.
+        if (fresh) {
+          fresh = false;
+          xterm.reset();
+        }
+        xterm.write(new Uint8Array(e.data as ArrayBuffer));
+      };
+      ws.onclose = () => {
+        if (gone || socket.current !== ws) return;
+        setState("reconnecting");
+        // Try again soon while the app is on screen; when it is in the background, on return.
+        if (document.visibilityState === "visible") retry = setTimeout(connect, Math.min(5000, 500 * 2 ** tries++));
+      };
+    };
+    // Back in the app: iOS freezes the page in the background and its connection may be dead without
+    // saying so, so after a while away it connects again right away instead of waiting for a timeout.
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
         return;
       }
-      xterm.write(new Uint8Array(e.data as ArrayBuffer));
+      const open = socket.current?.readyState === WebSocket.OPEN;
+      if (!open || Date.now() - hiddenAt > 5000) {
+        tries = 0;
+        connect();
+      }
     };
-    ws.onclose = () => setState((s) => (s === "ended" ? s : "ended"));
+    const onOnline = () => socket.current?.readyState !== WebSocket.OPEN && ((tries = 0), connect());
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onVisible);
+    window.addEventListener("online", onOnline);
+    connect();
     const input = xterm.onData((d) => send(d));
     const resized = xterm.onResize(({ rows, cols }) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "resize", rows, cols }));
+      if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify({ t: "resize", rows, cols }));
     });
     const observer = new ResizeObserver(() => {
       try {
@@ -217,7 +267,15 @@ function LiveTerminal({ hostId, terminalId, onGone }: { hostId: string; terminal
       observer.disconnect();
       input.dispose();
       resized.dispose();
-      ws.close();
+      gone = true;
+      clearTimeout(retry);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onVisible);
+      window.removeEventListener("online", onOnline);
+      if (socket.current) {
+        socket.current.onclose = null;
+        socket.current.close();
+      }
       xterm.dispose();
       term.current = null;
       socket.current = null;
@@ -272,7 +330,7 @@ function LiveTerminal({ hostId, terminalId, onGone }: { hostId: string; terminal
         ) : null}
       </div>
       <div className="terminal-keys">
-        {state !== "live" ? <span className="muted small">{state === "connecting" ? "연결하는 중…" : "연결이 끊겼습니다"}</span> : null}
+        {state !== "live" ? <span className="muted small">{state === "connecting" ? "연결하는 중…" : state === "reconnecting" ? "다시 연결하는 중…" : "터미널이 끝났습니다"}</span> : null}
         {KEYS.map(([label, seq]) => (
           <button
             key={label}

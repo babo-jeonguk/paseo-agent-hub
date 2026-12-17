@@ -40,6 +40,17 @@ if (wk) {
       if (agents.length && scale === 1) await check(`${name}: the terminal takes the chat's place, and the terminal button switches back without stopping it`, async () => {
         const tc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
         const t = await tc.newPage();
+        // Keep the page's sockets reachable, to drop the terminal's connection like a phone does.
+        await t.addInitScript(() => {
+          const Real = window.WebSocket;
+          window.__hubSockets = [];
+          window.WebSocket = class extends Real {
+            constructor(...a) {
+              super(...a);
+              window.__hubSockets.push(this);
+            }
+          };
+        });
         await t.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`);
         await t.waitForSelector(".msg.assistant", { timeout: 15_000 });
         const btn = t.locator(".agent-head button[aria-label='터미널']");
@@ -57,10 +68,31 @@ if (wk) {
         await t.locator(".terminal-panel .xterm-helper-textarea").focus().catch(() => {});
         await t.keyboard.type("echo hub-copy-check\n");
         await t.waitForTimeout(1200);
+        // Leaving the app: the connection dies while the page is in the background (no retry then);
+        // back in the app it connects again by itself and the host redraws what was on screen.
+        const live = () => t.waitForFunction(() => !document.querySelector(".terminal-keys .muted"), null, { timeout: 15_000 });
+        await live();
+        await t.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.__hubSockets.filter((w) => w.url.includes("/stream")).forEach((w) => w.close());
+        });
+        await t.waitForSelector(".terminal-keys .muted:text('다시 연결하는 중…')");
+        await t.waitForTimeout(1500);
+        assert(/다시 연결하는 중/.test(await t.locator(".terminal-keys").innerText()), "no retrying while the app is in the background");
+        await t.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await live();
+        await t.waitForTimeout(800);
+        await t.locator(".terminal-panel .xterm-helper-textarea").focus().catch(() => {});
+        await t.keyboard.type("echo after-return\n");
+        await t.waitForTimeout(1200);
         await t.locator(".terminal-actions button", { hasText: "복사" }).click();
         await t.waitForSelector(".terminal-text pre");
         const tv = await t.locator(".terminal-text pre").evaluate((el) => ({ text: el.textContent, sel: getComputedStyle(el).webkitUserSelect || getComputedStyle(el).userSelect, h: el.getBoundingClientRect().height }));
-        assert(/hub-copy-check/.test(tv.text) && tv.sel === "text" && tv.h > 100, JSON.stringify({ ...tv, text: tv.text.slice(-120) }));
+        assert(/hub-copy-check/.test(tv.text) && /after-return\n/.test(tv.text) && tv.sel === "text" && tv.h > 100, JSON.stringify({ ...tv, text: tv.text.slice(-120) }));
         if (process.env.E2E_SHOTS) await t.screenshot({ path: `${process.env.E2E_SHOTS}/term-text-${name.replace(/\s/g, "-")}.png` });
         await t.locator(".terminal-text button", { hasText: "닫기" }).click();
         assert(!(await t.locator(".terminal-text").count()), "닫기 goes back to the terminal");
