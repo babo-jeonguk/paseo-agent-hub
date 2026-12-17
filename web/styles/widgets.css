@@ -140,3 +140,59 @@ body[data-widget-drag] .dock { transition: none; }
   display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-end; justify-content: flex-end; gap: 8px; pointer-events: none;
 }
 .dock-area.dock-area--chat.dock-area--column { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 6px; }
+
+/* ---- phone: the widgets as a bar at the bottom and a sheet (PhoneDock) ---- */
+.phone-dock {
+  position: fixed; z-index: 70; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
+  display: flex; gap: 4px; padding: 4px; border-radius: 14px;
+  background: var(--panel); box-shadow: 0 0 0 1px var(--border), 0 8px 24px -8px rgb(0 0 0 / 35%);
+}
+.phone-dock > button {
+  all: unset; flex: 1 1 0; min-width: 0; height: 40px; border-radius: 10px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.phone-dock > button.on { background: var(--soft); }
+.phone-dock .pd-fav { color: #d4a017; }
+.phone-dock .pd-count { display: inline-flex; align-items: center; gap: 3px; }
+.phone-dock .pd-count .dot, .pd-sheet .dot { width: 7px; height: 7px; flex: none; }
+.phone-dock .pd-count.attention { color: color-mix(in srgb, var(--warn) 85%, var(--text)); }
+.phone-dock .pd-count.error { color: var(--danger); }
+.phone-dock .pd-count.running { color: color-mix(in srgb, var(--accent) 75%, var(--text)); }
+.phone-dock .pd-count .dot.running { background: color-mix(in srgb, var(--accent) 75%, var(--text)); }
+.phone-dock .uwd-top { margin: 0; font-size: 13.5px; }
+/* The list ends above the bar. */
+html[data-phone-dock] .app-shell[data-route="dashboard"] .hk-main__body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+
+.pd-backdrop { position: fixed; inset: 0; z-index: 80; background: rgb(0 0 0 / 35%); touch-action: none; animation: pd-fade .15s ease-out; }
+.pd-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; max-height: 75dvh; min-height: 40dvh;
+  display: flex; flex-direction: column; border-radius: 16px 16px 0 0; background: var(--panel);
+  padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -8px 30px -10px rgb(0 0 0 / 40%);
+  transition: transform .18s ease-out; animation: pd-up .2s ease-out; touch-action: auto;
+}
+@keyframes pd-up { from { transform: translateY(40%); opacity: .4; } }
+@keyframes pd-fade { from { opacity: 0; } }
+.pd-head { flex: none; padding: 6px 10px 0; touch-action: none; }
+.pd-grab { display: block; width: 40px; height: 4px; margin: 2px auto 8px; border-radius: 2px; background: var(--border); }
+.pd-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.pd-tabs > button { all: unset; flex: none; padding: 7px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.pd-tabs > button.on { background: var(--soft); color: var(--text); }
+.pd-tabs > .pd-close { margin-left: auto; padding: 7px 10px; }
+.pd-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 6px 10px; }
+/* Rows sized for a finger. */
+.pd-body .dock-list { padding: 0; overflow: visible; }
+.pd-body .dock-row { min-height: 46px; padding: 6px 10px; gap: 10px; font-size: 15px; border-radius: 10px; }
+.pd-body .dock-host, .pd-body .dock-time { font-size: 12.5px; }
+.pd-body .dock-why { font-size: 12.5px; padding: 1px 7px; }
+.pd-body .dock-retry { width: 32px; height: 32px; font-size: 16px; }
+.pd-body .uwd-cols { font-size: 12px; padding: 0 10px; }
+.pd-body .uwd-cols > span, .pd-body .uwd-cell { width: 52px; }
+.pd-body .uwd-cell { height: 22px; font-size: 12px; }
+.pd-empty { padding: 16px 10px; }
+.pd-memo { display: flex; flex-direction: column; height: 100%; min-height: 50dvh; }
+.pd-memo-state { min-height: 18px; padding: 0 6px 4px; }
+.pd-memo textarea {
+  flex: 1; resize: none; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; padding: 10px 12px;
+  line-height: 1.5; color: var(--text); background: color-mix(in srgb, var(--note) 9%, var(--panel)); outline: none;
+}

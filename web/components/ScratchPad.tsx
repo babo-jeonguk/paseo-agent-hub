@@ -4,7 +4,7 @@ import { useStored } from "../hooks";
 import { useFloating } from "../floating";
 
 /** A small shared notepad next to the dock. Kept on the hub, so it is the same on every device. Saves as you type. */
-export function ScratchPad() {
+export function ScratchPad({ sheet = false }: { sheet?: boolean } = {}) {
   const [ui, setUi] = useStored("scratch", { open: false });
   const [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "saving" | "error">("idle");
@@ -42,6 +42,39 @@ export function ScratchPad() {
   }, []);
   useEffect(() => () => save(latest.current), [save]);
 
+  const area = (
+    <textarea
+      value={text}
+      maxLength={20000}
+      placeholder="아무거나 적어 두세요"
+      spellCheck={false}
+      onChange={(e) => {
+        typing.current = true;
+        const value = e.target.value;
+        setText(value);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => save(value), 700);
+      }}
+      onBlur={() => save(text)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          save(text);
+          setUi({ open: false });
+        }
+      }}
+    />
+  );
+  const status = <span className={`small ${state === "error" ? "error" : "muted"}`}>{state === "saving" ? "저장 중…" : state === "error" ? "저장 안 됨" : ""}</span>;
+  // In the phone's bottom sheet: just the note (the sheet has the title and closes itself).
+  if (sheet)
+    return (
+      <div className="pd-memo">
+        <div className="pd-memo-state">{status}</div>
+        {area}
+      </div>
+    );
   if (!ui.open)
     return (
       <button
@@ -61,33 +94,12 @@ export function ScratchPad() {
     <aside ref={float.ref} className={`dock scratch ${float.floating ? "floating" : ""}`} style={float.style} aria-label="메모">
       <div className="dock-head scratch-head" {...float.headProps}>
         <span>메모</span>
-        <span className={`small ${state === "error" ? "error" : "muted"}`}>{state === "saving" ? "저장 중…" : state === "error" ? "저장 안 됨" : ""}</span>
+        {status}
         <button type="button" className="dock-caret scratch-close" onClick={() => (save(text), setUi({ open: false }))} aria-label="메모 접기" title="접기">
           ▾
         </button>
       </div>
-      <textarea
-        value={text}
-        maxLength={20000}
-        placeholder="아무거나 적어 두세요"
-        spellCheck={false}
-        onChange={(e) => {
-          typing.current = true;
-          const value = e.target.value;
-          setText(value);
-          clearTimeout(timer.current);
-          timer.current = setTimeout(() => save(value), 700);
-        }}
-        onBlur={() => save(text)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            save(text);
-            setUi({ open: false });
-          }
-        }}
-      />
+      {area}
       {float.grip}
     </aside>
   );

@@ -40,7 +40,7 @@ export default async function ({ p, w, h, label, dark }) {
     });
   }
   if (agents.length) {
-    await check(`${label}: bottom-right widgets sit flush in the corner`, async () => {
+    if (w >= 700) await check(`${label}: bottom-right widgets sit flush in the corner`, async () => {
       await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("agent-hub:float-")) localStorage.removeItem(k); });
       await p.goto(B + "/#/");
       await p.waitForSelector(".agent-card");
@@ -54,7 +54,7 @@ export default async function ({ p, w, h, label, dark }) {
     });
   }
   if (agents.length) {
-    await check(`${label}: a widget drags, 정렬 puts it back`, async () => {
+    if (w >= 700) await check(`${label}: a widget drags, 정렬 puts it back`, async () => {
       const head = p.locator(".dock.favorites .dock-head");
       const r = await head.boundingBox();
       await p.mouse.move(r.x + 20, r.y + 8);
@@ -67,6 +67,45 @@ export default async function ({ p, w, h, label, dark }) {
       assert(!(await p.locator(".dock.floating").count()), "정렬 did not put it back");
     });
   }
+  if (agents.length && w < 700) await check(`${label}: on a phone the widgets are a bar at the bottom, and each opens in a sheet`, async () => {
+    await p.goto(B + "/#/");
+    await p.waitForSelector(".agent-card");
+    await p.waitForSelector(".phone-dock");
+    assert(!(await p.locator(".dock-area").count()), "no floating widgets on a phone");
+    const bar = await box(p, ".phone-dock");
+    assert(bar.y + bar.height <= h && bar.y + bar.height >= h - 30, `bar at the bottom: ${JSON.stringify(bar)}`);
+    // The list can scroll its end above the bar.
+    const gap = await p.evaluate(() => {
+      const body = document.querySelector(".hk-main__body");
+      body.scrollTop = 1e7;
+      const cards = [...document.querySelectorAll(".agent-card")].map((e) => e.getBoundingClientRect().bottom);
+      return { last: Math.max(...cards), bar: document.querySelector(".phone-dock").getBoundingClientRect().top };
+    });
+    assert(gap.last <= gap.bar, `the last card is under the bar: ${JSON.stringify(gap)}`);
+    await p.locator(".phone-dock > button").first().click();
+    await p.waitForSelector(".pd-sheet .dock-row");
+    const sheet = await p.locator(".pd-sheet").evaluate((el) => ({ w: el.getBoundingClientRect().width, bg: getComputedStyle(el).backgroundColor }));
+    assert(Math.abs(sheet.w - w) <= 1 && !/rgba\(.*,\s*0?\.\d+\)/.test(sheet.bg), `full width and not see-through: ${JSON.stringify(sheet)}`);
+    const rowH = await p.locator(".pd-sheet .dock-row").first().evaluate((el) => el.getBoundingClientRect().height);
+    assert(rowH >= 44, `rows sized for a finger: ${rowH}`);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/phone-dock-${label.replace(/\s/g, "-")}.png` });
+    // Tabs switch inside the sheet.
+    await p.locator(".pd-tabs button", { hasText: "메모" }).click();
+    await p.waitForSelector(".pd-memo textarea");
+    await p.locator(".pd-tabs button", { hasText: "확인·실행" }).click();
+    assert(!(await p.locator(".pd-memo").count()), "tab did not switch");
+    // A tap outside closes it.
+    await p.mouse.click(w / 2, 20);
+    await p.waitForTimeout(200);
+    assert(!(await p.locator(".pd-sheet").count()), "a tap outside did not close the sheet");
+    // Opening an agent from it goes to the agent and closes it.
+    await p.locator(".phone-dock > button").first().click();
+    await p.locator(".pd-sheet .dock-row").first().click();
+    await p.waitForURL(/#\/agent\//, { timeout: 10_000 });
+    await p.waitForTimeout(400);
+    assert(!(await p.locator(".pd-sheet").count()), "the sheet stayed open over the agent");
+    await p.goto(B + "/#/");
+  });
   if (agents.length) {
     await check(`${label}: opening a chat shows the reply, widgets stay in the list corner`, async () => {
       await p.locator(".agent-card").first().click();

@@ -9,6 +9,7 @@ import { Icon } from "./components/Icon";
 import { Panes } from "./pages/Panes";
 import { Shortcuts } from "./components/Shortcuts";
 import { Dock } from "./components/Dock";
+import { PhoneDock } from "./components/PhoneDock";
 import { UsageWidget } from "./components/UsageWidget";
 import { resetWidgets, useArranged } from "./floating";
 import { ScratchPad } from "./components/ScratchPad";
@@ -186,6 +187,8 @@ function Shell({ onLogout }: { onLogout: () => void }) {
   const paneOpen = open.length > 0 && !compact;
   // Widgets: off, in the list's corner, or on the chat side when a chat pane is open (never on phones).
   const widgetsOn = prefs.widgets?.show ?? true;
+  // A phone gets them as a bar at the bottom and a sheet (see PhoneDock), not floating boxes.
+  const phoneWidgets = useMedia("(max-width: 699.98px)");
   // 위젯 위치 (Settings): the list's corner, or the chat side while a chat pane is open.
   const widgetsOnChat = (prefs.widgets?.side ?? "list") === "chat" && paneOpen;
   const widgetArea = (extra: string) => (
@@ -330,7 +333,7 @@ function Shell({ onLogout }: { onLogout: () => void }) {
           {route.page === "agent" ? <AgentPage key={`${route.hostId}:${route.agentId}`} hostId={route.hostId} agentId={route.agentId} /> : null}
         </div>
         {/* Only beside the agent list: on other pages it would cover the content. */}
-        {route.page !== "dashboard" || !widgetsOn || widgetsOnChat ? null : widgetArea("")}
+        {route.page !== "dashboard" || !widgetsOn || widgetsOnChat ? null : phoneWidgets ? <PhoneDock /> : widgetArea("")}
       </main>
       {route.page === "dashboard" && widgetsOn && widgetsOnChat ? widgetArea("dock-area--chat") : null}
 

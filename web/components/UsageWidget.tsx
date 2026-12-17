@@ -65,12 +65,10 @@ function linesOf(all: UsageHost[], prefix: string): Line[] {
   return out;
 }
 
-/** Bottom-right: each tool's use per window (5시간 / 주간 / 월간), fullest first. Click opens the usage page. */
-export function UsageWidget() {
+/** Each tool's use per window, fullest first (for the widget, and the phone's bottom sheet). */
+export function useUsageLines(): { lines: Line[]; cols: Col[]; top: number | null } {
   const { hosts } = useUsage(120_000);
   const [local, setLocal] = useState<UsageHost[]>([]);
-  const [state, setState] = useStored("usage-widget", { collapsed: true });
-  const float = useFloating("usage");
   useEffect(() => {
     const load = () => void api.localUsage().then((r) => setLocal(r.hosts), () => {});
     load();
@@ -79,6 +77,57 @@ export function UsageWidget() {
   }, []);
   const lines = useMemo(() => [...linesOf(hosts ?? [], "p"), ...linesOf(local, "l")].sort((a, b) => b.top - a.top), [hosts, local]);
   const cols = COLS.filter((c) => lines.some((l) => l.cells[c] != null));
+  return { lines, cols, top: lines[0]?.top ?? null };
+}
+
+/** The rows: one per account, a bar per window. */
+export function UsageList({ lines, cols }: { lines: Line[]; cols: Col[] }) {
+  return (
+    <div className="dock-list">
+      <div className="uwd-cols muted" aria-hidden="true">
+        <span />
+        {cols.map((c) => (
+          <span key={c}>{COL_LABEL[c]}</span>
+        ))}
+      </div>
+      {lines.map((l) => (
+        <a
+          key={l.key}
+          className="dock-row uwd-row"
+          href="#/usage"
+          title={[[l.name, l.account, l.host].filter(Boolean).join(" · "), ...l.limits.map((x) => `${x.label} ${Math.round(x.used)}% · ${resetText(x.at)}`)].join("\n")}
+        >
+          <ProviderLogo provider={l.provider} size={14} />
+          <span className="dock-title">
+            {l.name}
+            <span className="muted"> · {l.account || l.host}</span>
+          </span>
+          {cols.map((c) => {
+            const v = l.cells[c];
+            return (
+              <span key={c} className={`uwd-cell ${v == null ? "" : toneOf(v)}`} title={v == null ? undefined : `${l.resets[c]?.label ?? COL_LABEL[c]} ${Math.round(v)}% · ${resetText(l.resets[c]?.at)}`}>
+                {v == null ? (
+                  "—"
+                ) : (
+                  <>
+                    <i style={{ width: `${Math.min(100, Math.max(0, v))}%` }} />
+                    <b>{Math.round(v)}%</b>
+                  </>
+                )}
+              </span>
+            );
+          })}
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** Bottom-right: each tool's use per window (5시간 / 주간 / 월간), fullest first. Click opens the usage page. */
+export function UsageWidget() {
+  const [state, setState] = useStored("usage-widget", { collapsed: true });
+  const float = useFloating("usage");
+  const { lines, cols } = useUsageLines();
   if (!lines.length) return null;
   const top = lines[0].top;
   return (
@@ -95,45 +144,7 @@ export function UsageWidget() {
         </b>
         <span className="dock-caret">{state.collapsed ? "▴" : "▾"}</span>
       </button>
-      {state.collapsed ? null : (
-        <div className="dock-list">
-          <div className="uwd-cols muted" aria-hidden="true">
-            <span />
-            {cols.map((c) => (
-              <span key={c}>{COL_LABEL[c]}</span>
-            ))}
-          </div>
-          {lines.map((l) => (
-            <a
-              key={l.key}
-              className="dock-row uwd-row"
-              href="#/usage"
-              title={[[l.name, l.account, l.host].filter(Boolean).join(" · "), ...l.limits.map((x) => `${x.label} ${Math.round(x.used)}% · ${resetText(x.at)}`)].join("\n")}
-            >
-              <ProviderLogo provider={l.provider} size={14} />
-              <span className="dock-title">
-                {l.name}
-                <span className="muted"> · {l.account || l.host}</span>
-              </span>
-              {cols.map((c) => {
-                const v = l.cells[c];
-                return (
-                  <span key={c} className={`uwd-cell ${v == null ? "" : toneOf(v)}`} title={v == null ? undefined : `${l.resets[c]?.label ?? COL_LABEL[c]} ${Math.round(v)}% · ${resetText(l.resets[c]?.at)}`}>
-                    {v == null ? (
-                      "—"
-                    ) : (
-                      <>
-                        <i style={{ width: `${Math.min(100, Math.max(0, v))}%` }} />
-                        <b>{Math.round(v)}%</b>
-                      </>
-                    )}
-                  </span>
-                );
-              })}
-            </a>
-          ))}
-        </div>
-      )}
+      {state.collapsed ? null : <UsageList lines={lines} cols={cols} />}
       {state.collapsed ? null : float.grip}
     </aside>
   );

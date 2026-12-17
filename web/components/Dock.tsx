@@ -8,25 +8,36 @@ import { prefetchTimeline } from "../timelineCache";
 import { api } from "../api";
 import { useFloating } from "../floating";
 
-/** Bottom-right: agents that need attention, then the ones running. Click to open. */
-export function Dock() {
-  const { agents, hosts } = useLive();
-  const [state, setState] = useStored("dock", { collapsed: matchMedia("(max-width: 899.98px)").matches });
-  const route = useRoute();
-  const now = useNow(30_000);
-  const float = useFloating("dock");
-  const label = useMemo(() => new Map(hosts.map((h) => [h.id, h.label])), [hosts]);
+export interface DockLists {
+  errors: Agent[];
+  attention: Agent[];
+  running: Agent[];
+}
+
+/** Agents that need attention, failed ones, and the ones running (for the dock and the phone's sheet). */
+export function useDockLists(): DockLists {
+  const { agents } = useLive();
   const top = agents.filter((a) => !a.parentAgentId && !a.archivedAt);
   const byRecent = (x: Agent, y: Agent) => lastActivity(y).localeCompare(lastActivity(x));
-  // Errors get their own section: a failed turn, or Paseo flagging the agent for an error.
-  const isError = (a: Agent) => {
-    const b = bucketOf(a);
-    return b === "error" || (b !== "running" && !!quotaLabel(a)) || (b === "attention" && !a.pendingPermissions.length && a.attentionReason === "error");
+  return {
+    errors: top.filter(isError).sort(byRecent),
+    attention: top.filter((a) => bucketOf(a) === "attention" && !isError(a)).sort(byRecent),
+    running: top.filter((a) => bucketOf(a) === "running").sort(byRecent),
   };
-  const errors = top.filter(isError).sort(byRecent);
-  const attention = top.filter((a) => bucketOf(a) === "attention" && !isError(a)).sort(byRecent);
-  const running = top.filter((a) => bucketOf(a) === "running").sort(byRecent);
-  if (route.page === "agent" || (!attention.length && !running.length && !errors.length)) return null;
+}
+
+// Errors get their own section: a failed turn, or Paseo flagging the agent for an error.
+function isError(a: Agent): boolean {
+  const b = bucketOf(a);
+  return b === "error" || (b !== "running" && !!quotaLabel(a)) || (b === "attention" && !a.pendingPermissions.length && a.attentionReason === "error");
+}
+
+/** The rows, by section. */
+export function DockList({ lists }: { lists: DockLists }) {
+  const { hosts } = useLive();
+  const now = useNow(30_000);
+  const label = useMemo(() => new Map(hosts.map((h) => [h.id, h.label])), [hosts]);
+  const { attention, errors, running } = lists;
   const row = (a: Agent) => {
     const ref = { hostId: a.hostId, agentId: a.id };
     // What Paseo says the agent is waiting for, in words.
@@ -69,6 +80,23 @@ export function Dock() {
     );
   };
   return (
+    <div className="dock-list">
+      {attention.length ? <div className="dock-section">{attention.map(row)}</div> : null}
+      {errors.length ? <div className="dock-section errors">{errors.map(row)}</div> : null}
+      {running.length ? <div className="dock-section running">{running.map(row)}</div> : null}
+    </div>
+  );
+}
+
+/** Bottom-right: agents that need attention, then the ones running. Click to open. */
+export function Dock() {
+  const [state, setState] = useStored("dock", { collapsed: matchMedia("(max-width: 899.98px)").matches });
+  const route = useRoute();
+  const float = useFloating("dock");
+  const lists = useDockLists();
+  const { attention, errors, running } = lists;
+  if (route.page === "agent" || (!attention.length && !running.length && !errors.length)) return null;
+  return (
     <aside
       ref={float.ref}
       className={`dock ${state.collapsed ? "collapsed" : ""} ${float.floating ? "floating" : ""}`}
@@ -103,13 +131,7 @@ export function Dock() {
         ) : null}
         <span className="dock-caret">{state.collapsed ? "▴" : "▾"}</span>
       </button>
-      {state.collapsed ? null : (
-        <div className="dock-list">
-          {attention.length ? <div className="dock-section">{attention.map(row)}</div> : null}
-          {errors.length ? <div className="dock-section errors">{errors.map(row)}</div> : null}
-          {running.length ? <div className="dock-section running">{running.map(row)}</div> : null}
-        </div>
-      )}
+      {state.collapsed ? null : <DockList lists={lists} />}
       {state.collapsed ? null : float.grip}
     </aside>
   );
