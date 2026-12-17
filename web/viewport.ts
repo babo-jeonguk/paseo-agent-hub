@@ -41,6 +41,18 @@ export function useKeyboardViewport(): void {
     const probe = document.createElement("div");
     probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:var(--hk-viewport-full,100dvh);visibility:hidden;pointer-events:none";
     document.body.appendChild(probe);
+    // iOS scrolls the whole page to show an input, and can leave it pushed up after the keyboard
+    // closes: the page is put back at the top. Never while a finger is on the screen or the page is
+    // still moving: pulling it back on every scroll event fought the finger and iOS's bounce, and
+    // the page shook ("드르륵") on every drag. So it waits until the touch ends and scrolling stops.
+    let touching = false;
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const backToTop = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        if (!touching && window.scrollY > 0) window.scrollTo(0, 0);
+      }, 150);
+    };
     const fit = () => {
       const full = Math.max(window.innerHeight, probe.offsetHeight);
       const keyboard = full - vv.height > 150;
@@ -48,22 +60,34 @@ export function useKeyboardViewport(): void {
         // hkaiservice's keyboard height: the shell and everything sized with --app-h follow it.
         root.style.setProperty("--hk-viewport-height", `${Math.round(vv.height)}px`);
         root.dataset.keyboard = "1";
-        // iOS scrolls the whole page to show the input; keep the page itself at the top.
-        if (window.scrollY) window.scrollTo(0, 0);
       } else {
         root.style.removeProperty("--hk-viewport-height");
         delete root.dataset.keyboard;
-        // iOS can leave the page pushed up after the keyboard closes, with an empty band below.
-        if (window.scrollY) window.scrollTo(0, 0);
       }
+      backToTop();
+    };
+    const down = () => {
+      touching = true;
+      clearTimeout(settle);
+    };
+    const up = () => {
+      touching = false;
+      backToTop();
     };
     vv.addEventListener("resize", fit);
-    vv.addEventListener("scroll", fit);
+    vv.addEventListener("scroll", backToTop);
+    window.addEventListener("touchstart", down, { passive: true });
+    window.addEventListener("touchend", up, { passive: true });
+    window.addEventListener("touchcancel", up, { passive: true });
     fit();
     return () => {
+      clearTimeout(settle);
       probe.remove();
       vv.removeEventListener("resize", fit);
-      vv.removeEventListener("scroll", fit);
+      vv.removeEventListener("scroll", backToTop);
+      window.removeEventListener("touchstart", down);
+      window.removeEventListener("touchend", up);
+      window.removeEventListener("touchcancel", up);
     };
   }, []);
 }

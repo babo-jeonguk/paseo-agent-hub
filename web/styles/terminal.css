@@ -32,3 +32,7 @@
 .palette.term-close-dialog { max-width: 440px; }
 .term-close-dialog h2 { margin: 0 0 6px; font-size: 15px; }
 .term-close-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+/* Phone: the terminal takes the chat's place (the terminal button switches back); hidden, it keeps running. */
+.agent-page.term-full .agent-body > .timeline, .agent-page.term-full > .composer { display: none; }
+.agent-page.term-full .agent-body > .terminal-panel { flex: 1; min-height: 0; border-top: 0; }
+.agent-page.term-behind .agent-body > .terminal-panel { display: none; }

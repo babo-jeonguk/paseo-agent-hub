@@ -37,6 +37,29 @@ if (wk) {
         }
         assert(!errs.length, `page errors: ${errs.join(" | ")}`);
       });
+      if (agents.length && scale === 1) await check(`${name}: the terminal takes the chat's place, and the terminal button switches back without stopping it`, async () => {
+        const tc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
+        const t = await tc.newPage();
+        await t.goto(B + `/#/agent/${agents[0].hostId}/${agents[0].agentId}`);
+        await t.waitForSelector(".msg.assistant", { timeout: 15_000 });
+        const btn = t.locator(".agent-head button[aria-label='터미널']");
+        await btn.click();
+        await t.waitForSelector(".terminal-panel");
+        const shown = (sel) => t.locator(sel).first().evaluate((el) => el.getBoundingClientRect().height > 0).catch(() => false);
+        const full = await t.evaluate(() => ({ panel: document.querySelector(".terminal-panel")?.getBoundingClientRect().height ?? 0, vh: innerHeight }));
+        assert((await shown(".terminal-panel")) && !(await shown(".timeline")) && !(await shown(".composer")), "chat and message box hidden while the terminal is open");
+        assert(full.panel > full.vh * 0.5, `terminal fills the screen: ${JSON.stringify(full)}`);
+        if (process.env.E2E_SHOTS) await t.screenshot({ path: `${process.env.E2E_SHOTS}/term-phone-${name.replace(/\s/g, "-")}.png` });
+        assert((await btn.getAttribute("aria-pressed")) === "true");
+        await btn.click();
+        await t.waitForTimeout(300);
+        assert(!(await t.locator(".term-close-dialog").count()), "going back to the chat does not ask to stop the terminal");
+        assert((await shown(".timeline")) && (await shown(".composer")) && !(await shown(".terminal-panel")), "back to the chat");
+        assert((await t.locator(".terminal-panel").count()) === 1, "the terminal stays (hidden), not closed");
+        await btn.click();
+        assert(await shown(".terminal-panel"), "and comes back");
+        await tc.close();
+      });
       if (agents.length && scale === 1) await check(`${name}: a long question keeps 답하기 and the message box on screen`, async () => {
         const qc = await wk.newContext({ storageState, ...d, locale: "ko-KR" });
         const q = await qc.newPage();

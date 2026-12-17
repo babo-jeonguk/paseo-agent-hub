@@ -114,7 +114,8 @@ const hubPort = await freePort();
 const B = `http://127.0.0.1:${hubPort}`;
 const H = { authorization: `Bearer ${token}`, "content-type": "application/json" };
 const api = async (method, path, body) => {
-  const r = await fetch(B + path, { method, headers: H, body: body ? JSON.stringify(body) : undefined });
+  // No content-type without a body: the hub refuses an empty JSON body.
+  const r = await fetch(B + path, { method, headers: body ? H : { authorization: H.authorization }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
   return r.status === 204 ? null : r.json();
 };

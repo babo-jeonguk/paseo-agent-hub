@@ -5,7 +5,7 @@ import { PermissionPrompt } from "../components/Permission";
 import { FilesPanel } from "../components/FilesPanel";
 import { ProviderLogo } from "../components/ProviderLogo";
 import { PaneIcon } from "../components/PaneIcon";
-import { useNow, usePrefs } from "../hooks";
+import { useMedia, useNow, usePrefs } from "../hooks";
 import { speak } from "../speech";
 import { useLive, useTimelineEvents, type TimelineMessage } from "../live";
 import { href, navigate, backHref, isOpen, toolHref } from "../router";
@@ -82,7 +82,12 @@ export function AgentPage({
   const filesOpen = variant === "pane" && isOpen({ hostId, agentId, tool: "files" });
   const termOpen = variant === "pane" && isOpen({ hostId, agentId, tool: "term" });
   // One side panel at a time: files or terminal.
-  const setShowTerminal = (v: boolean) => (setShowTerminalRaw(v), v && setShowFilesRaw(false));
+  const setShowTerminal = (v: boolean) => (setShowTerminalRaw(v), v && setShowFilesRaw(false), setTermBehind(false));
+  // A phone has no room for the chat and a terminal at once: the terminal takes the chat's place, and
+  // the terminal button switches between the two. Going back to the chat only hides the terminal.
+  const phone = useMedia("(max-width: 699.98px)") && variant !== "pane";
+  const [termBehind, setTermBehind] = useState(false);
+  const termFull = phone && showTerminal && !termBehind;
   const setShowFiles = (v: boolean) => (setShowFilesRaw(v), v && setShowTerminalRaw(false));
   const closeTerm = useCloseTerminal(hostId, agent?.workspaceId, () => {
     if (variant === "pane" && termOpen) location.hash = toolHref({ hostId, agentId }, "term").replace(/^#?/, "#");
@@ -199,7 +204,7 @@ export function AgentPage({
   return (
     <AgentCtx.Provider value={ctxValue}>
     <ImageSource.Provider value={imageSource}>
-    <div className={`agent-page ${variant}`}>
+    <div className={`agent-page ${variant}${termFull ? " term-full" : phone && showTerminal ? " term-behind" : ""}`}>
       <header className="agent-head">
         {variant === "page" ? (
           <a className="back" href={backHref({ hostId, agentId })} aria-label="목록으로">
@@ -266,11 +271,11 @@ export function AgentPage({
             ) : (
               <button
                 type="button"
-                className={`pane-icon ${showTerminal ? "on" : ""}`}
-                title={showTerminal ? "터미널 닫기" : "터미널"}
+                className={`pane-icon ${(phone ? termFull : showTerminal) ? "on" : ""}`}
+                title={phone ? (termFull ? "채팅으로" : "터미널") : showTerminal ? "터미널 닫기" : "터미널"}
                 aria-label="터미널"
-                aria-pressed={showTerminal}
-                onClick={() => (showTerminal ? void closeTerm.ask() : setShowTerminal(true))}
+                aria-pressed={phone ? termFull : showTerminal}
+                onClick={() => (!showTerminal ? setShowTerminal(true) : phone ? setTermBehind(termFull) : void closeTerm.ask())}
               >
                 <PaneIcon name="terminal" />
                 <TerminalCount hostId={hostId} workspaceId={agent.workspaceId} />
@@ -310,7 +315,7 @@ export function AgentPage({
         setEditing={setNoteEditing}
       />
 
-      <div className={`agent-body ${showTerminal || showFiles ? "split" : ""}`}>
+      <div className={`agent-body ${(showTerminal && !phone) || showFiles ? "split" : ""}`}>
         <div
           ref={(el) => {
             timelineRef.current = el;
