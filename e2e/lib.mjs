@@ -137,6 +137,11 @@ if (hasPaseo) {
   const userCfg = join(homedir(), ".paseo", "config.json");
   const cfg = existsSync(userCfg) ? JSON.parse(readFileSync(userCfg, "utf8")) : {};
   cfg.daemon = { ...(cfg.daemon ?? {}), listen: `127.0.0.1:${dPort}`, relay: { ...(cfg.daemon?.relay ?? {}), enabled: false } };
+  // The user's own wrappers of a built-in provider (e.g. mcodex, which "extends" codex with its own accounts; not ACP agents such as Kiro) are
+  // left out: their accounts belong to this machine, and one with expired logins takes ~35s to start,
+  // which made 프로바이더 새로고침 here wait on it. The screens are tested with the built-in providers.
+  const custom = cfg.agents?.providers;
+  if (custom) for (const [id, def] of Object.entries(custom)) if (def && typeof def === "object" && "extends" in def && def.extends !== "acp") delete custom[id];
   writeFileSync(join(home, "config.json"), JSON.stringify(cfg));
   if (existsSync(join(homedir(), ".paseo", "projects"))) cpSync(join(homedir(), ".paseo", "projects"), join(home, "projects"), { recursive: true });
   const daemon = spawn("paseo", ["daemon", "run", "--home", home], { cwd: tmpdir(), detached: true, stdio: "ignore", env: { ...process.env, PASEO_HOME: home, PASEO_LISTEN: `127.0.0.1:${dPort}`, PASEO_PASSWORD: "e2e-pw" } });
