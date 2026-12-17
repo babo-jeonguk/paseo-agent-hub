@@ -95,17 +95,28 @@ function LiveTerminal({ hostId, terminalId, onGone }: { hostId: string; terminal
     clearTimeout(noteTimer.current);
     noteTimer.current = setTimeout(() => setNote(null), 1600);
   };
+  /** Everything in the terminal: the scrollback and the screen, as text. */
+  const allText = () => {
+    const x = term.current;
+    if (!x) return "";
+    const lines: string[] = [];
+    const buf = x.buffer.active;
+    for (let i = 0; i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? "");
+    return lines.join("\n").replace(/\n+$/, "");
+  };
+  // A phone cannot select inside the terminal (it is drawn, not text): 복사 shows its text as a page
+  // of plain text instead, where the phone's own press-and-hold selection and copy work.
+  const [textView, setTextView] = useState<string | null>(null);
+  const textRef = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (textView !== null && textRef.current) textRef.current.scrollTop = textRef.current.scrollHeight;
+  }, [textView]);
   /** The selection, or (with nothing selected) the whole screen and scrollback. */
   const copy = async (fallbackAll: boolean) => {
     const x = term.current;
     if (!x) return;
     let text = x.getSelection();
-    if (!text && fallbackAll) {
-      const lines: string[] = [];
-      const buf = x.buffer.active;
-      for (let i = 0; i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? "");
-      text = lines.join("\n").replace(/\n+$/, "");
-    }
+    if (!text && fallbackAll) text = allText();
     if (!text) return;
     flash((await copyText(text)) ? (x.hasSelection() ? "선택한 글자를 복사했습니다" : "화면 전체를 복사했습니다") : "복사하지 못했습니다");
     x.focus();
@@ -235,7 +246,7 @@ function LiveTerminal({ hostId, terminalId, onGone }: { hostId: string; terminal
             type="button"
             className="chip"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void copy(true)}
+            onClick={() => (matchMedia("(pointer: coarse)").matches && !term.current?.hasSelection() ? setTextView(allText()) : void copy(true))}
             title="선택한 글자를 복사합니다. 선택이 없으면 화면 전체를 복사합니다. Ctrl+C(선택 중) · Ctrl+Shift+C · ⌘C · 오른쪽 클릭도 됩니다. 프로그램이 마우스를 쓰면 Shift(Mac은 Option)를 누른 채 끌어서 선택하세요."
           >
             복사
@@ -244,6 +255,21 @@ function LiveTerminal({ hostId, terminalId, onGone }: { hostId: string; terminal
             붙여넣기
           </button>
         </div>
+        {textView !== null ? (
+          <div className="terminal-text" role="dialog" aria-label="터미널 글자 복사">
+            <div className="terminal-text-head">
+              <span className="small">길게 눌러 골라서 복사하세요</span>
+              <span className="spacer" />
+              <button type="button" className="chip" onClick={() => void copyText(textView).then((ok) => flash(ok ? "전체를 복사했습니다" : "복사하지 못했습니다"))}>
+                전체 복사
+              </button>
+              <button type="button" className="chip" onClick={() => setTextView(null)}>
+                닫기
+              </button>
+            </div>
+            <pre ref={textRef}>{textView || "(빈 화면)"}</pre>
+          </div>
+        ) : null}
       </div>
       <div className="terminal-keys">
         {state !== "live" ? <span className="muted small">{state === "connecting" ? "연결하는 중…" : "연결이 끊겼습니다"}</span> : null}

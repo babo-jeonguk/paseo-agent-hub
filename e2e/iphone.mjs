@@ -51,6 +51,19 @@ if (wk) {
         assert(full.panel > full.vh * 0.5, `terminal fills the screen: ${JSON.stringify(full)}`);
         if (process.env.E2E_SHOTS) await t.screenshot({ path: `${process.env.E2E_SHOTS}/term-phone-${name.replace(/\s/g, "-")}.png` });
         assert((await btn.getAttribute("aria-pressed")) === "true");
+        // 복사 on a phone: the terminal's text as plain text the phone can select.
+        if (!(await t.locator(".terminal-tabs .chip.active").count())) await t.locator(".terminal-tabs >> text=+ 새 터미널").click();
+        await t.waitForSelector(".xterm", { timeout: 10_000 });
+        await t.locator(".terminal-panel .xterm-helper-textarea").focus().catch(() => {});
+        await t.keyboard.type("echo hub-copy-check\n");
+        await t.waitForTimeout(1200);
+        await t.locator(".terminal-actions button", { hasText: "복사" }).click();
+        await t.waitForSelector(".terminal-text pre");
+        const tv = await t.locator(".terminal-text pre").evaluate((el) => ({ text: el.textContent, sel: getComputedStyle(el).webkitUserSelect || getComputedStyle(el).userSelect, h: el.getBoundingClientRect().height }));
+        assert(/hub-copy-check/.test(tv.text) && tv.sel === "text" && tv.h > 100, JSON.stringify({ ...tv, text: tv.text.slice(-120) }));
+        if (process.env.E2E_SHOTS) await t.screenshot({ path: `${process.env.E2E_SHOTS}/term-text-${name.replace(/\s/g, "-")}.png` });
+        await t.locator(".terminal-text button", { hasText: "닫기" }).click();
+        assert(!(await t.locator(".terminal-text").count()), "닫기 goes back to the terminal");
         await btn.click();
         await t.waitForTimeout(300);
         assert(!(await t.locator(".term-close-dialog").count()), "going back to the chat does not ask to stop the terminal");
